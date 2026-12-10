@@ -187,13 +187,13 @@ export default function Fines() {
         </div>
       )}
 
-      <div style={{ background: 'linear-gradient(145deg,#1a2e4a 0%,#0d1f2d 100%)', borderRadius: 14, padding: '16px 18px', marginBottom: 16, color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ background: 'linear-gradient(145deg,#3a311a 0%,#2a2415 100%)', borderRadius: 14, padding: '16px 18px', marginBottom: 16, color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <div style={{ fontSize: 11, color: '#8fafc4', letterSpacing: '.5px', textTransform: 'uppercase' }}>Udestående</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#f5e642' }}>{potOwed} kr</div>
+          <div style={{ fontSize: 11, color: '#b5ad95', letterSpacing: '.5px', textTransform: 'uppercase' }}>Udestående</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#e6c665' }}>{potOwed} kr</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 11, color: '#8fafc4', letterSpacing: '.5px', textTransform: 'uppercase' }}>I alt registreret</div>
+          <div style={{ fontSize: 11, color: '#b5ad95', letterSpacing: '.5px', textTransform: 'uppercase' }}>I alt registreret</div>
           <div style={{ fontSize: 18, fontWeight: 700 }}>{potTotal} kr</div>
         </div>
       </div>
@@ -239,7 +239,7 @@ export default function Fines() {
                     <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>{entry.count} bøde{entry.count === 1 ? '' : 'r'}</div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: entry.owed > 0 ? '#e24b4a' : '#1a7a4a' }}>{entry.owed > 0 ? `${entry.owed} kr` : 'Betalt'}</div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: entry.owed > 0 ? '#e24b4a' : '#d4af37' }}>{entry.owed > 0 ? `${entry.owed} kr` : 'Betalt'}</div>
                     {entry.paidSum > 0 && <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)' }}>{entry.paidSum} kr betalt</div>}
                   </div>
                   <span aria-hidden="true" style={{ color: 'var(--color-text-tertiary)', fontSize: 12 }}>{isExpanded ? '▲' : '▼'}</span>
@@ -253,14 +253,14 @@ export default function Fines() {
                           <div style={{ fontSize: 12, fontWeight: 500 }}>{fineLabel(f)}</div>
                           <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)' }}>{new Date(f.created_at).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: 'numeric' })}{f.note ? ` · ${f.note}` : ''}</div>
                         </div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: f.paid ? '#1a7a4a' : '#e24b4a' }}>{f.amount} kr</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: f.paid ? '#d4af37' : '#e24b4a' }}>{f.amount} kr</div>
                         {canManageClub(clubId) ? (
                           <button onClick={() => togglePaid(f)} aria-pressed={f.paid}
-                            style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontWeight: 600, background: f.paid ? '#e8f5ee' : '#fce8e8', color: f.paid ? '#1a7a4a' : '#a32d2d' }}>
+                            style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontWeight: 600, background: f.paid ? 'rgba(212,175,55,.16)' : 'rgba(226,75,74,.18)', color: f.paid ? '#d4af37' : '#ff9a99' }}>
                             {f.paid ? '✓ Betalt' : 'Marker betalt'}
                           </button>
                         ) : (
-                          <span style={{ fontSize: 11, fontWeight: 600, color: f.paid ? '#1a7a4a' : '#e24b4a' }}>{f.paid ? 'Betalt' : 'Skyldig'}</span>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: f.paid ? '#d4af37' : '#e24b4a' }}>{f.paid ? 'Betalt' : 'Skyldig'}</span>
                         )}
                       </div>
                     ))}
@@ -341,25 +341,25 @@ export default function Fines() {
                 <div key={cat.id} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--color-background-secondary)', borderRadius: 8, padding: '8px 10px', opacity: cat.active ? 1 : 0.5 }}>
                   <input aria-label={`Navn på kategori ${cat.label}`} value={cat.label} onChange={e => setCategories(prev => prev.map(c => c.id === cat.id ? { ...c, label: e.target.value } : c))}
                     onBlur={e => updateCategory(cat, { label: e.target.value })}
-                    style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '1px solid #ddd', fontSize: 13 }} />
+                    style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '1px solid rgba(212,175,55,.3)', fontSize: 13 }} />
                   <input aria-label={`Beløb for ${cat.label}`} type="number" value={cat.amount} onChange={e => setCategories(prev => prev.map(c => c.id === cat.id ? { ...c, amount: e.target.value } : c))}
                     onBlur={e => updateCategory(cat, { amount: Number(e.target.value) })}
-                    style={{ width: 64, padding: '6px 8px', borderRadius: 6, border: '1px solid #ddd', fontSize: 13, textAlign: 'center' }} />
+                    style={{ width: 64, padding: '6px 8px', borderRadius: 6, border: '1px solid rgba(212,175,55,.3)', fontSize: 13, textAlign: 'center' }} />
                   <button onClick={() => updateCategory(cat, { active: !cat.active })} aria-pressed={cat.active}
-                    style={{ fontSize: 11, padding: '6px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontWeight: 600, background: cat.active ? '#e8f5ee' : '#fce8e8', color: cat.active ? '#1a7a4a' : '#a32d2d', whiteSpace: 'nowrap' }}>
+                    style={{ fontSize: 11, padding: '6px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontWeight: 600, background: cat.active ? 'rgba(212,175,55,.16)' : 'rgba(226,75,74,.18)', color: cat.active ? '#d4af37' : '#ff9a99', whiteSpace: 'nowrap' }}>
                     {cat.active ? 'Aktiv' : 'Skjult'}
                   </button>
                 </div>
               ))}
             </div>
 
-            <div style={{ borderTop: '0.5px solid #eee', paddingTop: 14 }}>
+            <div style={{ borderTop: '0.5px solid rgba(212,175,55,.3)', paddingTop: 14 }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 8 }}>Ny kategori</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input aria-label="Navn på ny kategori" value={newCat.label} onChange={e => setNewCat(c => ({ ...c, label: e.target.value }))} placeholder="fx Sent til kamp"
-                  style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 13 }} />
+                  style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(212,175,55,.3)', fontSize: 13 }} />
                 <input aria-label="Beløb for ny kategori" type="number" value={newCat.amount} onChange={e => setNewCat(c => ({ ...c, amount: e.target.value }))} placeholder="kr"
-                  style={{ width: 72, padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 13, textAlign: 'center' }} />
+                  style={{ width: 72, padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(212,175,55,.3)', fontSize: 13, textAlign: 'center' }} />
                 <button className="btn-primary" style={{ width: 'auto', padding: '8px 14px' }} onClick={addCategory}>Tilføj</button>
               </div>
             </div>

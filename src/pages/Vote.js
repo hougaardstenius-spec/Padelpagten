@@ -4,9 +4,9 @@ import { useToast } from '../hooks/useToast'
 import { AWARD_META } from '../lib/helpers'
 
 const VOTE_CATS = [
-  { id: 'spiller_id', emoji: '⭐', color: '#c9a227', bg: '#3a2800', title: 'Dagens spiller', sub: 'Bedste præstation' },
+  { id: 'spiller_id', emoji: '⭐', color: '#d4af37', bg: '#3a2800', title: 'Dagens spiller', sub: 'Bedste præstation' },
   { id: 'flop_id',    emoji: '😞', color: '#f56262', bg: '#3a0000', title: 'Dagens flop',    sub: 'Mest skuffende'   },
-  { id: 'detalje_id', emoji: '✨', color: '#6ab4f5', bg: '#001a33', title: 'Dagens detalje', sub: 'Bedste enkeltslag' },
+  { id: 'detalje_id', emoji: '✨', color: '#e6c665', bg: '#2a2415', title: 'Dagens detalje', sub: 'Bedste enkeltslag' },
   { id: 'bommert_id', emoji: '🤦', color: '#f5a623', bg: '#2d1a00', title: 'Dagens bommert', sub: 'Groveste fejl'     },
 ]
 
@@ -65,7 +65,7 @@ export default function Vote() {
     <div className="empty">
       <div className="empty-icon">🏓</div>
       <div className="empty-text">Ingen åben afstemning lige nu</div>
-      <div style={{ fontSize: 12, color: '#999', marginTop: 8 }}>Afstemning åbnes af admin efter kampen</div>
+      <div style={{ fontSize: 12, color: '#b5ad95', marginTop: 8 }}>Afstemning åbnes af admin efter kampen</div>
     </div>
   )
 
@@ -108,15 +108,15 @@ export default function Vote() {
           <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 6 }}>Stemmer afgivet!</div>
           <div style={{ fontSize: 13, opacity: 0.8 }}>Resultater vises når alle har stemt</div>
         </div>
-        <div style={{ marginTop: 16, background: '#fff', border: '0.5px solid #e0e0e0', borderRadius: 12, padding: 14 }}>
-          <div style={{ fontSize: 12, fontWeight: 500, color: '#666', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '.5px' }}>
+        <div style={{ marginTop: 16, background: '#17140f', border: '0.5px solid rgba(212,175,55,.3)', borderRadius: 18, padding: 14 }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: '#b5ad95', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '.5px' }}>
             {voter?.name}s stemmer
           </div>
           {VOTE_CATS.map(cat => {
             const p = votes[cat.id] ? players.find(x => x.id === votes[cat.id]) : null
             return (
-              <div key={cat.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '0.5px solid #eee' }}>
-                <span style={{ fontSize: 12, color: '#666' }}>{cat.title}</span>
+              <div key={cat.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '0.5px solid rgba(212,175,55,.3)' }}>
+                <span style={{ fontSize: 12, color: '#b5ad95' }}>{cat.title}</span>
                 <span style={{ fontSize: 13, fontWeight: 500 }}>{p ? p.name : '—'}</span>
               </div>
             )
@@ -143,11 +143,11 @@ export default function Vote() {
               : activeMatch.title}
           </div>
         </div>
-        <button onClick={() => setVoterId(null)} style={{ fontSize: 12, color: '#8fafc4', background: 'none', border: 'none', cursor: 'pointer' }}>
+        <button onClick={() => setVoterId(null)} style={{ fontSize: 12, color: '#b5ad95', background: 'none', border: 'none', cursor: 'pointer' }}>
           Skift spiller
         </button>
       </div>
-      <div style={{ fontSize: 12, color: '#666', marginBottom: 14 }}>Du stemmer som: <strong>{voter?.name}</strong></div>
+      <div style={{ fontSize: 12, color: '#b5ad95', marginBottom: 14 }}>Du stemmer som: <strong>{voter?.name}</strong></div>
 
       {VOTE_CATS.map(cat => (
         <div className="vote-category" key={cat.id}>

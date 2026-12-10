@@ -3,12 +3,12 @@ import { supabase } from '../lib/supabase'
 import { useToast } from '../hooks/useToast'
 import { avg } from '../lib/helpers'
 import { AppContext } from '../App'
-import { loadAuth, saveAuth, clearAuth, getAuthLevel } from '../lib/auth'
+import { SocialAdmin, TrophyAdmin } from './AdminExtras'
 
 const STAT_GROUPS = [
-  { label: 'Grundslag', color: '#2d9e62', stats: [{ key: 'forhånd', label: 'Forhånd' }, { key: 'baghånd', label: 'Baghånd' }] },
-  { label: 'Overheads', color: '#c9a227', stats: [{ key: 'bandeja', label: 'Bandeja' }, { key: 'vibora', label: 'Víbora' }, { key: 'rulo', label: 'Rulo' }, { key: 'gancho', label: 'Gancho' }, { key: 'smash', label: 'Smash' }] },
-  { label: 'Volleys', color: '#185fa5', stats: [{ key: 'volley_forhånd', label: 'Forhånd volley' }, { key: 'volley_baghånd', label: 'Baghånd volley' }, { key: 'plano', label: 'Plano' }] },
+  { label: 'Grundslag', color: '#d4af37', stats: [{ key: 'forhånd', label: 'Forhånd' }, { key: 'baghånd', label: 'Baghånd' }] },
+  { label: 'Overheads', color: '#d4af37', stats: [{ key: 'bandeja', label: 'Bandeja' }, { key: 'vibora', label: 'Víbora' }, { key: 'rulo', label: 'Rulo' }, { key: 'gancho', label: 'Gancho' }, { key: 'smash', label: 'Smash' }] },
+  { label: 'Volleys', color: '#e6c665', stats: [{ key: 'volley_forhånd', label: 'Forhånd volley' }, { key: 'volley_baghånd', label: 'Baghånd volley' }, { key: 'plano', label: 'Plano' }] },
   { label: 'Omstillingsslag', color: '#854f0b', stats: [{ key: 'chiquita', label: 'Chiquita' }, { key: 'lob', label: 'Lob' }] },
   { label: 'Generelt', color: '#534ab7', stats: [{ key: 'glasspil', label: 'Spil efter glas' }, { key: 'spilforstaelse', label: 'Spilforståelse' }, { key: 'bevaegelse', label: 'Bevægelse' }, { key: 'kommunikation', label: 'Kommunikation' }] },
 ]
@@ -16,12 +16,12 @@ const ALL_STAT_KEYS = STAT_GROUPS.flatMap(g => g.stats.map(s => s.key))
 const MASTER_PIN = '9999'
 
 function StatSlider({ id, label, value, onChange }) {
-  const barColor = value >= 80 ? '#2d9e62' : value >= 65 ? '#c9a227' : '#e24b4a'
+  const barColor = value >= 80 ? '#f7e6a1' : value >= 65 ? '#d4af37' : '#ffffff'
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
         <label htmlFor={id} style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{label}</label>
-        <div style={{ background: '#0d1f2d', color: '#f5e642', fontWeight: 700, fontSize: 15, borderRadius: 6, padding: '2px 9px', minWidth: 38, textAlign: 'center' }}>{value}</div>
+        <div style={{ background: '#2a2415', color: '#e6c665', fontWeight: 700, fontSize: 15, borderRadius: 6, padding: '2px 9px', minWidth: 38, textAlign: 'center' }}>{value}</div>
       </div>
       <div style={{ position: 'relative', height: 8 }}>
         <div style={{ position: 'absolute', inset: '3px 0', background: 'var(--color-border-tertiary)', borderRadius: 4, overflow: 'hidden' }}>
@@ -36,7 +36,7 @@ function StatSlider({ id, label, value, onChange }) {
 
 function TabBtn({ label, active, onClick }) {
   return (
-    <button onClick={onClick} style={{ flex: 1, padding: '9px 8px', border: 'none', borderRadius: 8, background: active ? '#0d1f2d' : 'none', color: active ? '#fff' : 'var(--color-text-secondary)', fontSize: 13, fontWeight: active ? 600 : 400, cursor: 'pointer', transition: 'all .15s' }}>{label}</button>
+    <button onClick={onClick} style={{ flex: 1, padding: '9px 8px', border: 'none', borderRadius: 8, background: active ? '#d4af37' : 'none', color: active ? '#0a0908' : 'var(--color-text-secondary)', fontSize: 13, fontWeight: active ? 600 : 400, cursor: 'pointer', transition: 'all .15s' }}>{label}</button>
   )
 }
 
@@ -160,7 +160,7 @@ export default function Admin() {
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
       <div>
         <span style={{ fontSize: 16, fontWeight: 500 }}>Admin</span>
-        <span style={{ fontSize: 11, color: auth.level === 'master' ? '#c9a227' : '#2d9e62', marginLeft: 8, fontWeight: 600 }}>
+        <span style={{ fontSize: 11, color: auth.level === 'master' ? '#d4af37' : '#d4af37', marginLeft: 8, fontWeight: 600 }}>
           {auth.level === 'master' ? '⭐ Master' : `⚽ ${auth.club?.name}`}
         </span>
       </div>
@@ -170,11 +170,15 @@ export default function Admin() {
   )
 
   const AdminTabs = () => (
-    <div style={{ display: 'flex', background: 'var(--color-background-secondary)', borderRadius: 10, padding: 3, marginBottom: 16, gap: 2 }}>
+    <div style={{ display: 'flex', background: 'var(--color-background-secondary)', borderRadius: 14, padding: 3, marginBottom: 16, gap: 2, flexWrap: 'wrap' }}>
       <TabBtn label="⭐ Ratings" active={adminTab === 'ratings'} onClick={() => { setAdminTab('ratings'); setSelected(null) }} />
       <TabBtn label="🏆 Afstemning" active={adminTab === 'voting'} onClick={() => setAdminTab('voting')} />
+      <TabBtn label="🎉 Socialt" active={adminTab === 'social'} onClick={() => setAdminTab('social')} />
       {auth.level === 'master' && (
         <TabBtn label="🏓 Hold" active={adminTab === 'clubs'} onClick={() => setAdminTab('clubs')} />
+      )}
+      {auth.level === 'master' && (
+        <TabBtn label="🥇 Trofæer" active={adminTab === 'trophies'} onClick={() => setAdminTab('trophies')} />
       )}
     </div>
   )
@@ -186,7 +190,7 @@ export default function Admin() {
       <AdminTabs />
       <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
         Vælg spiller for at opdatere ratings
-        {auth.level === 'captain' && <span style={{ color: '#2d9e62' }}> · {auth.club?.name}</span>}
+        {auth.level === 'captain' && <span style={{ color: '#d4af37' }}> · {auth.club?.name}</span>}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {players.map(p => {
@@ -202,7 +206,7 @@ export default function Admin() {
               aria-label={`Rediger ratings for ${p.name}`}
               className="interactive-card"
               style={{ background: 'var(--color-background-primary)', border: '0.5px solid var(--color-border-tertiary)', borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
-              onMouseEnter={e => e.currentTarget.style.borderColor = '#2d9e62'}
+              onMouseEnter={e => e.currentTarget.style.borderColor = '#d4af37'}
               onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--color-border-tertiary)'}
             >
               <div style={{ width: 40, height: 40, borderRadius: '50%', background: p.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{p.initials}</div>
@@ -211,7 +215,7 @@ export default function Admin() {
                 <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>OFF {pOff} · DEF {pDef} · GEN {pGen}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 22, fontWeight: 700, color: '#1a7a4a', lineHeight: 1 }}>{pOverall}</div>
+                <div style={{ fontSize: 22, fontWeight: 700, color: '#d4af37', lineHeight: 1 }}>{pOverall}</div>
                 <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)' }}>samlet</div>
               </div>
             </div>
@@ -228,19 +232,19 @@ export default function Admin() {
       <AdminHeader />
       <AdminTabs />
       <button className="back-btn" onClick={() => setSelected(null)} style={{ background: 'rgba(0,0,0,0.06)', color: 'var(--color-text-secondary)' }}>← Alle spillere</button>
-      <div style={{ background: 'linear-gradient(145deg,#1a2e4a 0%,#0d1f2d 100%)', borderRadius: 14, padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 14, color: '#fff' }}>
+      <div style={{ background: 'linear-gradient(145deg,#3a311a 0%,#2a2415 100%)', borderRadius: 14, padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 14, color: '#fff' }}>
         <div style={{ width: 52, height: 52, borderRadius: '50%', background: selected.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 700, border: '2px solid rgba(255,255,255,0.2)' }}>{selected.initials}</div>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 17, fontWeight: 700 }}>{selected.name}</div>
-          <div style={{ fontSize: 12, color: '#8fafc4', marginTop: 2 }}>Træk i bjælkerne for at justere</div>
+          <div style={{ fontSize: 12, color: '#b5ad95', marginTop: 2 }}>Træk i bjælkerne for at justere</div>
         </div>
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 40, fontWeight: 800, color: '#f5e642', lineHeight: 1 }}>{overall}</div>
-          <div style={{ fontSize: 9, color: '#8fafc4', letterSpacing: '.5px' }}>SAMLET</div>
+          <div style={{ fontSize: 40, fontWeight: 800, color: '#e6c665', lineHeight: 1 }}>{overall}</div>
+          <div style={{ fontSize: 9, color: '#b5ad95', letterSpacing: '.5px' }}>SAMLET</div>
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>
-        {[['OFF', offScore, '#c9a227'], ['DEF', defScore, '#2d9e62'], ['GEN', genScore, '#534ab7']].map(([lbl, val, col]) => (
+        {[['OFF', offScore, '#d4af37'], ['DEF', defScore, '#d4af37'], ['GEN', genScore, '#534ab7']].map(([lbl, val, col]) => (
           <div key={lbl} style={{ background: 'var(--color-background-primary)', border: '0.5px solid var(--color-border-tertiary)', borderRadius: 10, padding: '10px 8px', textAlign: 'center' }}>
             <div style={{ fontSize: 20, fontWeight: 700, color: col }}>{val}</div>
             <div style={{ fontSize: 9, color: 'var(--color-text-tertiary)', fontWeight: 600, letterSpacing: '.5px', marginTop: 2 }}>{lbl}</div>
@@ -273,8 +277,8 @@ export default function Admin() {
           const d = new Date(m.match_date)
           const dateStr = d.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })
           return (
-            <div key={m.id} style={{ background: 'var(--color-background-primary)', border: `0.5px solid ${m.voting_open ? '#a8d5b5' : 'var(--color-border-tertiary)'}`, borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ background: '#0d1f2d', borderRadius: 8, padding: '6px 10px', textAlign: 'center', minWidth: 44, flexShrink: 0 }}>
+            <div key={m.id} style={{ background: 'var(--color-background-primary)', border: `0.5px solid ${m.voting_open ? 'rgba(212,175,55,.6)' : 'var(--color-border-tertiary)'}`, borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ background: '#2a2415', borderRadius: 8, padding: '6px 10px', textAlign: 'center', minWidth: 44, flexShrink: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', lineHeight: 1 }}>{dateStr}</div>
               </div>
               <div style={{ flex: 1 }}>
@@ -283,11 +287,11 @@ export default function Admin() {
                   <span className={`match-type-pill ${m.match_type === 'official' ? 'pill-official' : 'pill-training'}`} style={{ margin: 0 }}>
                     {m.match_type === 'official' ? 'Officiel' : 'Træning'}
                   </span>
-                  {m.score_us && <span style={{ color: '#1a7a4a', marginLeft: 6 }}>{m.score_us}–{m.score_them}</span>}
+                  {m.score_us && <span style={{ color: '#d4af37', marginLeft: 6 }}>{m.score_us}–{m.score_them}</span>}
                 </div>
               </div>
               <button onClick={() => toggleVoting(m)}
-                style={{ padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, background: m.voting_open ? '#1a7a4a' : 'var(--color-background-secondary)', color: m.voting_open ? '#fff' : 'var(--color-text-secondary)', transition: 'all .15s', flexShrink: 0 }}>
+                style={{ padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, background: m.voting_open ? '#d4af37' : 'var(--color-background-secondary)', color: m.voting_open ? '#0a0908' : 'var(--color-text-secondary)', transition: 'all .15s', flexShrink: 0 }}>
                 {m.voting_open ? '✓ Åben' : 'Åbn'}
               </button>
             </div>
@@ -313,13 +317,31 @@ export default function Admin() {
     />
   )
 
+  if (adminTab === 'social') return (
+    <>
+      <AdminHeader />
+      <AdminTabs />
+      <SocialAdmin players={allPlayers} showToast={showToast} />
+      {ToastEl}
+    </>
+  )
+
+  if (adminTab === 'trophies') return (
+    <>
+      <AdminHeader />
+      <AdminTabs />
+      <TrophyAdmin players={allPlayers} showToast={showToast} />
+      {ToastEl}
+    </>
+  )
+
   return null
 }
 
 // ── HOLD MANAGEMENT KOMPONENT ──
 function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAllPlayers, AdminHeader, AdminTabs, showToast, ToastEl }) {
   const COLORS = ['#1a7a4a','#185fa5','#854f0b','#722439','#534ab7','#0f6e56','#993c1d','#1a5c8a','#5f5e5a','#7a3f7a','#c9a227','#2d6a8a']
-  const EMPTY_PLAYER = { name: '', initials: '', color: '#1a7a4a', position: 'HØ', club_id: '' }
+  const EMPTY_PLAYER = { name: '', initials: '', color: '#1a7a4a', position: 'HØ', club_id: '', rankedin_id: '' }
 
   const [showAddPlayer, setShowAddPlayer] = useState(false)
   const [editPlayer, setEditPlayer] = useState(null)
@@ -345,8 +367,8 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
   }
 
   const openEdit = (player) => {
-    const cp = clubPlayers.find(c => c.player_id === player.id)
-    setForm({ name: player.name, initials: player.initials, color: player.color, position: player.position, club_id: cp?.club_id || '' })
+    const cp = clubPlayers.find(c => c.player_id === player.id && clubs.some(k => k.id === c.club_id))
+    setForm({ name: player.name, initials: player.initials, color: player.color, position: player.position, club_id: cp?.club_id || '', rankedin_id: player.rankedin_id || '' })
     setEditPlayer(player)
     setShowAddPlayer(true)
   }
@@ -355,15 +377,21 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
     if (!form.name || !form.initials) { showToast('Udfyld navn og initialer'); return }
     setSaving(true)
 
+    // Rankedin-ID sendes kun med, når det bruges
+    const rankedinId = (form.rankedin_id || '').trim().toUpperCase()
+    const extra = rankedinId || editPlayer?.rankedin_id ? { rankedin_id: rankedinId || null } : {}
+
     if (editPlayer) {
       // Opdater eksisterende spiller
-      await supabase.from('players').update({
+      const { error } = await supabase.from('players').update({
         name: form.name, initials: form.initials.toUpperCase(),
-        color: form.color, position: form.position
+        color: form.color, position: form.position, ...extra
       }).eq('id', editPlayer.id)
+      if (error) { setSaving(false); showToast('Kunne ikke gemme — prøv igen'); return }
 
       // Opdater hold-tilknytning hvis ændret
-      const currentCp = clubPlayers.find(c => c.player_id === editPlayer.id)
+      const currentCp = clubPlayers.find(c => c.player_id === editPlayer.id && clubs.some(k => k.id === c.club_id))
+        || clubPlayers.find(c => c.player_id === editPlayer.id)
       if (form.club_id && currentCp?.club_id !== form.club_id) {
         if (currentCp) {
           await supabase.from('club_players').update({ club_id: form.club_id }).eq('id', currentCp.id)
@@ -373,7 +401,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
       }
 
       setAllPlayers(prev => prev.map(p => p.id === editPlayer.id
-        ? { ...p, name: form.name, initials: form.initials.toUpperCase(), color: form.color, position: form.position }
+        ? { ...p, name: form.name, initials: form.initials.toUpperCase(), color: form.color, position: form.position, ...extra }
         : p))
       if (form.club_id && currentCp?.club_id !== form.club_id) {
         setClubPlayers(prev => prev.map(cp => cp.player_id === editPlayer.id ? { ...cp, club_id: form.club_id } : cp))
@@ -383,7 +411,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
       // Opret ny spiller
       const { data: newPlayer } = await supabase.from('players').insert({
         name: form.name, initials: form.initials.toUpperCase(),
-        color: form.color, position: form.position
+        color: form.color, position: form.position, ...extra
       }).select().single()
 
       if (newPlayer) {
@@ -421,7 +449,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
   }
 
   // Spillere uden hold
-  const unassigned = allPlayers.filter(p => !clubPlayers.some(cp => cp.player_id === p.id))
+  const unassigned = allPlayers.filter(p => !clubPlayers.some(cp => cp.player_id === p.id && clubs.some(c => c.id === cp.club_id)))
 
   return (
     <>
@@ -454,7 +482,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
                 {clubPs.slice(0, 5).map(p => (
                   <div key={p.id} style={{ width: 28, height: 28, borderRadius: '50%', background: p.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 700, color: '#fff', border: '2px solid var(--color-background-primary)', marginLeft: -6 }}>{p.initials}</div>
                 ))}
-                {clubPs.length > 5 && <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#666', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', border: '2px solid var(--color-background-primary)', marginLeft: -6 }}>+{clubPs.length - 5}</div>}
+                {clubPs.length > 5 && <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#b5ad95', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', border: '2px solid var(--color-background-primary)', marginLeft: -6 }}>+{clubPs.length - 5}</div>}
               </div>
               <span style={{ color: 'var(--color-text-tertiary)', fontSize: 12 }} aria-hidden="true">{isExpanded ? '▲' : '▼'}</span>
             </div>
@@ -468,7 +496,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
                     onBlur={e => saveFineMasterPin(club.id, e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && e.target.blur()}
                     placeholder="fx 4321" maxLength={8}
-                    style={{ width: 90, padding: '6px 8px', borderRadius: 6, border: '1px solid #ddd', fontSize: 13, textAlign: 'center' }} />
+                    style={{ width: 90, padding: '6px 8px', borderRadius: 6, border: '1px solid rgba(212,175,55,.3)', fontSize: 13, textAlign: 'center' }} />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {clubPs.map(p => (
@@ -487,7 +515,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
                         Rediger
                       </button>
                       <button onClick={() => setConfirmDelete({ playerId: p.id, clubId: club.id, name: p.name })}
-                        style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid #f5b5b5', background: 'none', color: '#e24b4a', cursor: 'pointer' }}>
+                        style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid rgba(226,75,74,.55)', background: 'none', color: '#e24b4a', cursor: 'pointer' }}>
                         Fjern
                       </button>
                     </div>
@@ -551,7 +579,13 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
               <select id="player-position" value={form.position} onChange={e => setF('position', e.target.value)}>
                 <option value="HØ">Højre side (HØ)</option>
                 <option value="VN">Venstre side (VN)</option>
+                <option value="HY">Hybrid, begge sider (HY)</option>
               </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="player-rankedin">Rankedin-ID (til rangliste og Lunar-resultater)</label>
+              <input id="player-rankedin" value={form.rankedin_id} onChange={e => setF('rankedin_id', e.target.value)} placeholder="fx R000123456" />
             </div>
 
             <div className="field">
@@ -568,7 +602,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
                 {COLORS.map(col => (
                   <button type="button" key={col} onClick={() => setF('color', col)}
                     aria-label={`Vælg farve ${col}`} aria-pressed={form.color === col}
-                    style={{ width: 32, height: 32, borderRadius: '50%', background: col, cursor: 'pointer', border: form.color === col ? '3px solid #fff' : '3px solid transparent', boxShadow: form.color === col ? '0 0 0 2px #2d9e62' : 'none', transition: 'all .15s', padding: 0 }} />
+                    style={{ width: 32, height: 32, borderRadius: '50%', background: col, cursor: 'pointer', border: form.color === col ? '3px solid #fff' : '3px solid transparent', boxShadow: form.color === col ? '0 0 0 2px #d4af37' : 'none', transition: 'all .15s', padding: 0 }} />
                 ))}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>

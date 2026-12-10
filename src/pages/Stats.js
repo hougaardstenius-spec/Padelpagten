@@ -101,13 +101,13 @@ export default function Stats() {
   }
 
   const SortIcon = ({ col }) => {
-    if (sortBy !== col) return <span aria-hidden="true" style={{ color: '#ccc', fontSize: 9 }}> ↕</span>
-    return <span aria-hidden="true" style={{ color: '#2d9e62', fontSize: 9 }}> {sortDir === 'desc' ? '↓' : '↑'}</span>
+    if (sortBy !== col) return <span aria-hidden="true" style={{ color: 'rgba(212,175,55,.3)', fontSize: 9 }}> ↕</span>
+    return <span aria-hidden="true" style={{ color: '#d4af37', fontSize: 9 }}> {sortDir === 'desc' ? '↓' : '↑'}</span>
   }
 
   const thStyle = (col) => ({
     padding: '8px 6px', fontSize: 11, fontWeight: 600, color: '#fff',
-    background: sortBy === col ? 'rgba(45,158,98,0.3)' : 'rgba(255,255,255,0.08)',
+    background: sortBy === col ? 'rgba(212,175,55,0.3)' : 'rgba(255,255,255,0.08)',
     cursor: 'pointer', whiteSpace: 'nowrap', textAlign: 'center',
     borderBottom: '1px solid rgba(255,255,255,0.1)', userSelect: 'none'
   })
@@ -124,7 +124,7 @@ export default function Stats() {
   const diffStyle = (val) => ({
     padding: '8px 6px', fontSize: 12, textAlign: 'center',
     borderBottom: '0.5px solid var(--color-border-tertiary)',
-    color: val > 0 ? '#1a7a4a' : val < 0 ? '#e24b4a' : 'var(--color-text-secondary)',
+    color: val > 0 ? '#d4af37' : val < 0 ? '#e24b4a' : 'var(--color-text-secondary)',
     fontWeight: 600,
   })
 
@@ -182,7 +182,7 @@ export default function Stats() {
                     </div>
                   </td>
                   <td style={tdStyle()}>{s.matches_played}</td>
-                  <td style={{ ...tdStyle(), color: '#1a7a4a', fontWeight: 600 }}>{s.matches_won}</td>
+                  <td style={{ ...tdStyle(), color: '#d4af37', fontWeight: 600 }}>{s.matches_won}</td>
                   <td style={{ ...tdStyle(), color: '#e24b4a' }}>{s.matches_lost}</td>
                   <td style={diffStyle(s.match_diff)}>{s.match_diff > 0 ? '+' : ''}{s.match_diff}</td>
                   <td style={tdStyle()}>{s.sets_won}</td>
@@ -191,7 +191,7 @@ export default function Stats() {
                   <td style={tdStyle()}>{s.games_won}</td>
                   <td style={tdStyle()}>{s.games_lost}</td>
                   <td style={diffStyle(s.game_diff)}>{s.game_diff > 0 ? '+' : ''}{s.game_diff}</td>
-                  <td style={{ ...tdStyle(), color: '#c9a227', fontWeight: 600 }}>{s.matches_won_to_zero}</td>
+                  <td style={{ ...tdStyle(), color: '#e6c665', fontWeight: 600 }}>{s.matches_won_to_zero}</td>
                 </tr>
               ))}
             </tbody>

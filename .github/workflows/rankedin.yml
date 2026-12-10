@@ -1,0 +1,32 @@
+name: Hent data fra Rankedin
+
+on:
+  schedule:
+    - cron: '30 4 * * *' # hver nat (UTC)
+  workflow_dispatch: # kan startes manuelt under fanen Actions
+  push:
+    branches: [main]
+    paths:
+      - scripts/sync-rankedin.mjs
+      - .github/workflows/rankedin.yml
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Hent og gem
+        env:
+          REACT_APP_SUPABASE_URL: ${{ secrets.REACT_APP_SUPABASE_URL }}
+          REACT_APP_SUPABASE_ANON_KEY: ${{ secrets.REACT_APP_SUPABASE_ANON_KEY }}
+        run: node scripts/sync-rankedin.mjs

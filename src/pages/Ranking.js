@@ -1,184 +1,161 @@
-import React, { useState, useEffect, useContext } from 'react'
-import { supabase } from '../lib/supabase'
+// Intern rangliste (pr. kvartal), DPF's nationale rangliste og afstemningsresultater
+import React, { useState, useContext } from 'react'
+import { Link } from 'react-router-dom'
+import { useData } from '../lib/data'
+import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
+import { APP_URL, computeRanking, quarterOf, quartersWithMatches, todayISO } from '../lib/helpers'
+import { Pills, TeamPills, Loading } from '../components/ui'
 
 const AWARD_CATS = [
-  { id: 'spiller', label: 'Dagens spiller', emoji: '⭐', color: '#c9a227', bg: '#fdf6e3', textColor: '#7a5c00' },
-  { id: 'detalje', label: 'Dagens detalje', emoji: '✨', color: '#185fa5', bg: '#e8f0fe', textColor: '#1a5cb5' },
-  { id: 'flop',    label: 'Dagens flop',    emoji: '😞', color: '#e24b4a', bg: '#fce8e8', textColor: '#a32d2d' },
-  { id: 'bommert', label: 'Dagens bommert', emoji: '🤦', color: '#f5a623', bg: '#faeeda', textColor: '#7a4500' },
+  { value: 'spiller', label: '⭐ Dagens spiller' },
+  { value: 'detalje', label: '✨ Dagens detalje' },
+  { value: 'flop', label: '😞 Dagens flop' },
+  { value: 'bommert', label: '🤦 Dagens bommert' },
 ]
 
-function TabBtn({ label, active, onClick }) {
-  return (
-    <button onClick={onClick} style={{
-      flex: 1, padding: '9px 6px', border: 'none', borderRadius: 8,
-      background: active ? '#0d1f2d' : 'none',
-      color: active ? '#fff' : 'var(--color-text-secondary)',
-      fontSize: 12, fontWeight: active ? 600 : 400, cursor: 'pointer', transition: 'all .15s'
-    }}>{label}</button>
-  )
-}
-
 export default function Ranking() {
-  const { selectedClub, clubs } = useContext(AppContext)
-  const [tab, setTab] = useState('matches')
-  const [rows, setRows] = useState([])
-  const [players, setPlayers] = useState([])
-  const [awardsData, setAwardsData] = useState({})
-  const [clubPlayers, setClubPlayers] = useState([])
-  const [awardCat, setAwardCat] = useState('spiller')
-  const [loading, setLoading] = useState(true)
+  const { data, error } = useData()
+  const { selectedClub } = useContext(AppContext)
+  const thisQuarter = quarterOf(todayISO())
+  const [tab, setTab] = useState('points')
+  const [quarterKey, setQuarterKey] = useState(thisQuarter.key)
+  const [award, setAward] = useState('spiller')
+  const { showToast, ToastEl } = useToast()
+  if (!data) return <Loading error={error} />
 
-  useEffect(() => {
-    async function load() {
-      const [{ data: ranking }, { data: pl }, { data: awards }, { data: cp }] = await Promise.all([
-        supabase.from('ranking').select('*, players(name, initials, color)').eq('season', '2026').order('points', { ascending: false }),
-        supabase.from('players').select('*').order('name'),
-        supabase.from('awards').select('player_id, award_type'),
-        supabase.from('club_players').select('*'),
-      ])
-      setRows(ranking || [])
-      setPlayers(pl || [])
-      setClubPlayers(cp || [])
-      const counts = {}
-      ;(awards || []).forEach(a => {
-        if (!counts[a.award_type]) counts[a.award_type] = {}
-        counts[a.award_type][a.player_id] = (counts[a.award_type][a.player_id] || 0) + 1
-      })
-      const result = {}
-      Object.entries(counts).forEach(([type, playerCounts]) => {
-        result[type] = Object.entries(playerCounts)
-          .map(([player_id, count]) => ({ player_id, count }))
-          .sort((a, b) => b.count - a.count)
-      })
-      setAwardsData(result)
-      setLoading(false)
-    }
-    load()
-  }, [])
+  const visible = id => data.playerById[id] &&
+    (!selectedClub || data.clubPlayers.some(cp => cp.club_id === selectedClub && cp.player_id === id))
+  const quarters = quartersWithMatches(data)
+  const quarter = quarters.find(q => q.key === quarterKey) || thisQuarter
+  const isCurrent = quarter.key === thisQuarter.key
+  const rows = computeRanking(data, quarter.key).filter(r => visible(r.player_id))
 
-  // Filtrer baseret på valgt hold
-  const visiblePlayerIds = selectedClub
-    ? clubPlayers.filter(cp => cp.club_id === selectedClub).map(cp => cp.player_id)
-    : players.map(p => p.id)
+  const counts = {}
+  data.awards.filter(a => a.award_type === award && visible(a.player_id)).forEach(a => {
+    counts[a.player_id] = (counts[a.player_id] || 0) + 1
+  })
+  const awardRows = Object.entries(counts).sort((a, b) => b[1] - a[1])
 
-  const filteredRows = rows.filter(r => visiblePlayerIds.includes(r.player_id))
-  const currentClub = clubs.find(c => c.id === selectedClub)
+  // Herre- og dameranglisten er hver for sig, så placeringerne kan ikke blandes
+  const national = data.rankedin.filter(r => r.standing && visible(r.player_id))
+  const nationalLists = [['herrer', 'Herrer'], ['damer', 'Damer']]
+    .map(([key, title]) => ({ title, rows: national.filter(r => r.ranking_list === key).sort((a, b) => a.standing - b.standing) }))
+    .filter(l => l.rows.length > 0)
+  const week = Math.max(0, ...national.map(r => r.week || 0))
+  const unranked = data.players.filter(p => visible(p.id) && !data.rankedinByPlayer[p.id]?.standing)
 
-  const copyRankingMessage = () => {
-    const medals = ['1.','2.','3.']
-    const top3 = filteredRows.slice(0, 3).map((r, i) => {
-      const p = r.players
-      return medals[i] + ' ' + (p?.name || '') + ' - ' + r.points + ' pts (' + r.wins + 'V ' + r.losses + 'T)'
-    }).join('\n')
-    const lines = ['Ranglisten er opdateret! Saeson 2026', '', top3, '', 'Se hele ranglisten:', 'https://hougaardsstenius-spec.github.io/Rulo-T3-Team-App']
-    navigator.clipboard.writeText(lines.join('\n'))
+  const share = () => {
+    const top = rows.slice(0, 3).map((r, i) => `${i + 1}. ${data.playerById[r.player_id].name} - ${r.points} point (${r.wins}V ${r.losses}T)`)
+    navigator.clipboard.writeText([`Ranglisten, ${quarter.label}`, '', ...top, '', 'Se hele ranglisten:', `${APP_URL}#/rangliste`].join('\n'))
+    showToast('Besked kopieret!')
   }
 
-  if (loading) return <div className="loading">Henter rangliste...</div>
-
-  const posClass = ['', 'gold', 'silver', 'bronze']
-
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <span style={{ fontSize: 16, fontWeight: 500 }}>
-          {currentClub ? currentClub.name : 'Alle hold'}
-        </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>2026</span>
-          {tab === 'matches' && filteredRows.length > 0 && (
-            <button onClick={copyRankingMessage}
-              style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
-              📋 Del
-            </button>
-          )}
-        </div>
+    <div className="narrow">
+      <h1 className="title h">{tab === 'dpf' ? 'National' : 'Intern'} <em>rangliste</em></h1>
+      <p className="muted" style={{ margin: '10px 0 16px' }}>
+        {tab === 'awards' ? 'Alle afstemninger'
+          : tab === 'dpf' ? `Vores placeringer hos Dansk Padel Forbund${week ? ` · uge ${week}` : ''}`
+          : isCurrent ? `${quarter.label} · slutter ${quarter.end} · nr. 1 får kvartalstrofæet`
+          : `${quarter.label} · afsluttet`}
+      </p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+        <Pills label="Vælg visning" value={tab} onChange={setTab}
+          options={[{ value: 'points', label: 'Interne point' }, { value: 'dpf', label: 'DPF-ranglisten' }, { value: 'awards', label: 'Afstemninger' }]} />
+        <TeamPills />
+        {tab === 'points' && quarters.length > 1 && (
+          <Pills label="Vælg kvartal" value={quarter.key} onChange={setQuarterKey}
+            options={quarters.map(q => ({ value: q.key, label: q.label }))} />
+        )}
+        {tab === 'awards' && <Pills label="Vælg kategori" value={award} onChange={setAward} options={AWARD_CATS} />}
       </div>
 
-      <div style={{ display: 'flex', background: 'var(--color-background-secondary)', borderRadius: 10, padding: 3, marginBottom: 16, gap: 2 }}>
-        <TabBtn label="🏓 Kampe" active={tab === 'matches'} onClick={() => setTab('matches')} />
-        <TabBtn label="🏆 Afstemninger" active={tab === 'awards'} onClick={() => setTab('awards')} />
-      </div>
-
-      {tab === 'matches' && (
-        filteredRows.length === 0
-          ? <div className="empty"><div className="empty-icon">📊</div><div className="empty-text">Ingen kampe spillet endnu</div></div>
-          : <div className="rank-list">
-              {filteredRows.map((r, i) => {
-                const p = r.players
-                return (
-                  <div className="rank-item" key={r.id}>
-                    <div className={`rank-pos ${posClass[i + 1] || ''}`}>{i + 1}</div>
-                    <div className="rank-avatar" style={{ background: p?.color }}>{p?.initials}</div>
-                    <div className="rank-info">
-                      <div className="rank-name">{p?.name}</div>
-                      <div className="rank-wl">
-                        <span className="wl-pill wl-w">{r.wins}V</span>
-                        <span className="wl-pill wl-l">{r.losses}T</span>
-                      </div>
-                    </div>
-                    <div className="rank-score">
-                      <div className="rank-pts">{r.points}<span className="rank-pts-lbl"> pts</span></div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-      )}
-
-      {tab === 'awards' && (
+      {tab === 'points' && (rows.length === 0 ? (
+        <p className="muted">Ingen kampe spillet i dette kvartal endnu. Indtast resultater under <Link to="/kampe">Kampe</Link>.</p>
+      ) : (
         <>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
-            {AWARD_CATS.map(cat => (
-              <button key={cat.id} onClick={() => setAwardCat(cat.id)}
-                style={{ padding: '6px 12px', borderRadius: 20, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 500,
-                  background: awardCat === cat.id ? cat.color : 'var(--color-background-secondary)',
-                  color: awardCat === cat.id ? '#fff' : 'var(--color-text-secondary)' }}>
-                {cat.emoji} {cat.label}
-              </button>
-            ))}
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th scope="col">#</th><th scope="col" className="left">Spiller</th><th scope="col">Kampe</th><th scope="col">V–T</th><th scope="col">Point</th></tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.player_id} className={i === 0 ? 'lead' : ''}>
+                    <td><b>{i + 1}</b></td>
+                    <td className="left"><Link to={`/spiller/${r.player_id}`}>{data.playerById[r.player_id].name}</Link></td>
+                    <td>{r.wins + r.losses}</td>
+                    <td>{r.wins}–{r.losses}</td>
+                    <td><b>{r.points}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          {(() => {
-            const cat = AWARD_CATS.find(c => c.id === awardCat)
-            const catData = (awardsData[awardCat] || []).filter(e => visiblePlayerIds.includes(e.player_id))
-            if (catData.length === 0) return (
-              <div className="empty"><div className="empty-icon">{cat.emoji}</div><div className="empty-text">Ingen stemmer endnu</div></div>
-            )
-            return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ background: cat.bg, border: `1px solid ${cat.color}33`, borderRadius: 12, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 20 }}>{cat.emoji}</span>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: cat.textColor }}>{cat.label} — alle tider</span>
-                </div>
-                {catData.map((entry, i) => {
-                  const p = players.find(pl => pl.id === entry.player_id)
-                  if (!p) return null
-                  const maxCount = catData[0]?.count || 1
-                  const pct = Math.round((entry.count / maxCount) * 100)
-                  return (
-                    <div key={entry.player_id} style={{ background: 'var(--color-background-primary)', border: `0.5px solid ${i === 0 ? cat.color : 'var(--color-border-tertiary)'}`, borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ fontSize: 18, fontWeight: 700, width: 28, textAlign: 'center', color: i === 0 ? cat.color : i === 1 ? '#8fa3b1' : i === 2 ? '#a0674a' : 'var(--color-text-tertiary)' }}>{i + 1}</div>
-                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: p.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{p.initials}</div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 5 }}>{p.name}</div>
-                        <div style={{ height: 5, background: 'var(--color-background-secondary)', borderRadius: 3, overflow: 'hidden' }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: cat.color, borderRadius: 3 }} />
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                        <div style={{ fontSize: 22, fontWeight: 700, color: cat.color, lineHeight: 1 }}>{entry.count}</div>
-                        <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)' }}>{entry.count === 1 ? 'gang' : 'gange'}</div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          })()}
+          <button type="button" className="btn-line" onClick={share} style={{ marginTop: 12 }}>Kopiér top 3</button>
         </>
+      ))}
+
+      {tab === 'points' && (
+        <p className="muted small" style={{ marginTop: 14 }}>
+          Sejr giver 3 point plus bonus for klare sæt, og holdkampe tæller dobbelt. Ranglisten starter forfra hvert kvartal.
+        </p>
       )}
-    </>
+
+      {tab === 'dpf' && (nationalLists.length === 0 ? (
+        <p className="muted">Placeringerne hentes fra Rankedin en gang i døgnet. Der er ikke hentet noget endnu.</p>
+      ) : (
+        <>
+          {nationalLists.map(list => (
+            <section key={list.title} style={{ marginBottom: 22 }}>
+              {nationalLists.length > 1 && <h2 className="section-title h gold" style={{ marginTop: 0 }}>{list.title}</h2>}
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr><th scope="col">#</th><th scope="col" className="left">Spiller</th><th scope="col">I Danmark</th><th scope="col">Ugen</th><th scope="col">Point</th></tr>
+                  </thead>
+                  <tbody>
+                    {list.rows.map((r, i) => (
+                      <tr key={r.player_id} className={i === 0 ? 'lead' : ''}>
+                        <td><b>{i + 1}</b></td>
+                        <td className="left"><Link to={`/spiller/${r.player_id}`}>{data.playerById[r.player_id].name}</Link></td>
+                        <td><b>nr. {r.standing.toLocaleString('da-DK')}</b></td>
+                        <td className={r.standing_diff > 0 ? 'gold' : 'muted'} style={{ whiteSpace: 'nowrap' }}>
+                          {r.standing_diff > 0 ? `▲ ${r.standing_diff}` : r.standing_diff < 0 ? `▼ ${-r.standing_diff}` : '–'}
+                        </td>
+                        <td>{r.points != null ? Math.round(r.points).toLocaleString('da-DK') : '–'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+          {unranked.length > 0 && <p className="muted small">Ikke på ranglisten: {unranked.map(p => p.name).join(', ')}</p>}
+          <p className="muted small" style={{ marginTop: 8 }}>▲ betyder, at spilleren er rykket op siden sidste uge. Hentes fra Rankedin.</p>
+        </>
+      ))}
+
+      {tab === 'awards' && (awardRows.length === 0 ? (
+        <p className="muted">Ingen stemmer endnu.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th scope="col">#</th><th scope="col" className="left">Spiller</th><th scope="col">Antal</th></tr></thead>
+            <tbody>
+              {awardRows.map(([id, count], i) => (
+                <tr key={id} className={i === 0 ? 'lead' : ''}>
+                  <td><b>{i + 1}</b></td>
+                  <td className="left"><Link to={`/spiller/${id}`}>{data.playerById[id].name}</Link></td>
+                  <td><b>{count}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {ToastEl}
+    </div>
   )
 }

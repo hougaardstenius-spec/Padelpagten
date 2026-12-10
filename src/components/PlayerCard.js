@@ -1,262 +1,219 @@
-import React, { useState } from 'react'
-import { avg, barColor, computeScores, AWARD_META } from '../lib/helpers'
+// Spillersiden: FIFA-kort, alle slag, statistik og trofæer
+import React, { useState, useContext } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useData } from '../lib/data'
+import { AppContext } from '../App'
+import {
+  computeRanking, longDate, percent, quarterOf, ratingProfile, seasonOf, shortDate,
+  sideCode, SIDE_NAMES, socialStats, todayISO, trophiesFor,
+} from '../lib/helpers'
+import { Pills, Loading, TrophyIcon } from './ui'
 
-function DrillBar({ label, val }) {
-  return (
-    <div className="drill-bar-row">
-      <div className="drill-bar-lbl">{label}</div>
-      <div className="drill-bar-track">
-        <div className="drill-bar-fill" style={{ width: `${val}%`, background: barColor(val) }} />
-      </div>
-      <div className="drill-bar-val">{val}</div>
-    </div>
-  )
+const TABS = [
+  { value: 'lunar', label: 'Lunar Ligaen' },
+  { value: 'intern', label: 'Interne holdkampe' },
+  { value: 'social', label: 'Socialt' },
+]
+
+function lunarStats(rankedin) {
+  const lunar = rankedin?.lunar
+  const played = lunar?.played || 0
+  const tiles = [
+    [played, 'Kampe'],
+    [lunar?.won || 0, 'Sejre'],
+    [percent(lunar?.won || 0, played), 'Sejrsprocent'],
+  ]
+  if (rankedin?.wins_year != null) tiles.push([`${rankedin.wins_year}–${rankedin.losses_year}`, 'Alle kampe i år (V–T)'])
+  return {
+    tiles,
+    rows: (lunar?.matches || []).slice(0, 6).map(m => ({
+      key: m.id,
+      what: `${shortDate(m.date)} · mod ${m.opponent} · med ${m.partner}`,
+      result: `${m.won ? 'Vundet' : 'Tabt'} ${m.score}`,
+    })),
+    empty: 'Ingen Lunar-kampe registreret på Rankedin i denne sæson.',
+    source: 'Hentes automatisk fra Rankedin.',
+  }
 }
 
-function OverviewBar({ label, val, color }) {
-  return (
-    <div className="overview-bar-row">
-      <div className="overview-bar-lbl">{label}</div>
-      <div className="overview-bar-track">
-        <div className="overview-bar-fill" style={{ width: `${val}%`, background: color }} />
-      </div>
-      <div className="overview-bar-val">{val}</div>
-    </div>
-  )
+function internalStats(data, player, points) {
+  const matchById = Object.fromEntries(data.matches.map(m => [m.id, m]))
+  // Samme regel som statistiksiden: kun officielle holdkampe
+  const played = data.matchPlayers
+    .filter(mp => mp.player_id === player.id && matchById[mp.match_id]?.match_type === 'official')
+    .map(mp => ({ ...mp, match: matchById[mp.match_id] }))
+    .sort((a, b) => b.match.match_date.localeCompare(a.match.match_date))
+  const won = played.filter(m => m.won).length
+  return {
+    tiles: [[played.length, 'Kampe'], [won, 'Sejre'], [percent(won, played.length), 'Sejrsprocent'], [points, 'Point i kvartalet']],
+    rows: played.slice(0, 6).map(m => ({
+      key: m.match_id,
+      what: `${shortDate(m.match.match_date)} · ${m.match.title}${m.partner_id && data.playerById[m.partner_id] ? ` · med ${data.playerById[m.partner_id].name}` : ''}`,
+      result: m.won ? 'Vundet' : 'Tabt',
+    })),
+    empty: 'Ingen holdkampe registreret endnu.',
+    source: 'Fra resultater indtastet i appen. Træningskampe tæller kun med på ranglisten.',
+  }
 }
 
-function DrillPanel({ type, s }) {
-  if (type === 'overall') return (
-    <div className="drill-panel overall">
-      <div className="drill-title">Samlet oversigt</div>
-      <div className="overview-section">
-        <div className="overview-section-lbl">Offensiv</div>
-        <OverviewBar label="Overheads" val={avg(s.bandeja, s.vibora, s.rulo, s.gancho, s.smash)} color="#c9a227" />
-        <OverviewBar label="Volleys"   val={avg(s.volley_forhånd, s.volley_baghånd, s.plano)}   color="#185fa5" />
-      </div>
-      <div className="overview-section">
-        <div className="overview-section-lbl">Defensiv</div>
-        <OverviewBar label="Grundslag"  val={avg(s.forhånd, s.baghånd)}   color="#2d9e62" />
-        <OverviewBar label="Omstilling" val={avg(s.chiquita, s.lob)}       color="#854f0b" />
-        <OverviewBar label="Glas"       val={s.glasspil}                   color="#534ab7" />
-      </div>
-      <div className="overview-section">
-        <div className="overview-section-lbl">Generelt</div>
-        <OverviewBar label="Spilforst." val={s.spilforstaelse} color="#2d9e62" />
-        <OverviewBar label="Bevæg."     val={s.bevaegelse}     color="#993c1d" />
-        <OverviewBar label="Komm."      val={s.kommunikation}  color="#5f5e5a" />
-      </div>
-    </div>
-  )
-
-  if (type === 'off') return (
-    <div className="drill-panel off">
-      <div className="drill-title">Offensiv detaljer</div>
-      <div className="drill-group">
-        <div className="drill-group-lbl">Overheads</div>
-        <DrillBar label="Bandeja" val={s.bandeja} />
-        <DrillBar label="Víbora"  val={s.vibora}  />
-        <DrillBar label="Rulo"    val={s.rulo}    />
-        <DrillBar label="Gancho"  val={s.gancho}  />
-        <DrillBar label="Smash"   val={s.smash}   />
-      </div>
-      <div className="drill-group">
-        <div className="drill-group-lbl">Volleys</div>
-        <DrillBar label="Forhånd volley"  val={s.volley_forhånd} />
-        <DrillBar label="Baghånd volley"  val={s.volley_baghånd} />
-        <DrillBar label="Plano"           val={s.plano}           />
-      </div>
-    </div>
-  )
-
-  if (type === 'def') return (
-    <div className="drill-panel def">
-      <div className="drill-title">Defensiv detaljer</div>
-      <div className="drill-group">
-        <div className="drill-group-lbl">Grundslag</div>
-        <DrillBar label="Forhånd" val={s.forhånd} />
-        <DrillBar label="Baghånd" val={s.baghånd} />
-      </div>
-      <div className="drill-group">
-        <div className="drill-group-lbl">Omstillingsslag</div>
-        <DrillBar label="Chiquita" val={s.chiquita} />
-        <DrillBar label="Lob"      val={s.lob}      />
-      </div>
-      <div className="drill-group">
-        <div className="drill-group-lbl">Spil efter glas</div>
-        <DrillBar label="Glasspil" val={s.glasspil} />
-      </div>
-    </div>
-  )
-
-  return null
+function socialSummary(data, player) {
+  const season = seasonOf(todayISO())
+  const { events, rows } = socialStats(data, season.key)
+  const mine = rows.find(r => r.player_id === player.id) || { attended: 0, wins: 0, podiums: 0 }
+  return {
+    tiles: [[`${mine.attended} af ${events.length}`, 'Mødt op'], [percent(mine.attended, events.length), 'Fremmøde'], [mine.wins, 'Sejre'], [mine.podiums, 'Podiepladser']],
+    rows: events
+      .map(e => ({ e, a: data.attendance.find(a => a.event_id === e.id && a.player_id === player.id) }))
+      .filter(x => x.a)
+      .map(({ e, a }) => ({ key: e.id, what: `${e.title} · ${longDate(e.event_date)}`, result: a.placing ? `Nr. ${a.placing}` : 'Deltog' })),
+    empty: 'Ingen arrangementer i denne sæson endnu.',
+    source: `Sæson ${season.label}.`,
+  }
 }
 
-// Mini card shown in the grid
-export function PlayerCardMini({ player, stats, onClick }) {
-  const s = stats || {}
-  const grl = avg(s.forhånd || 50, s.baghånd || 50)
-  const ovh = avg(s.bandeja || 50, s.vibora || 50, s.smash || 50)
-  const vol = avg(s.volley_forhånd || 50, s.volley_baghånd || 50)
-  const { overall, off, def } = computeScores(s)
-
+function StrokeCard({ block }) {
   return (
-    <button type="button" className="pcard" onClick={onClick} aria-label={`${player.name} — se spillerkort`}>
-      <div className="pcard-top">
-        <div>
-          <div className="pcard-rating">{overall}</div>
-          <div className="pcard-pos">{player.position}</div>
-        </div>
-        <div className="pcard-name-block">
-          <div className="pcard-name">{player.name}</div>
-          <div className="pcard-sub">OFF {off} · DEF {def}</div>
-        </div>
-        <div className="pcard-avatar" style={{ background: player.color, overflow: 'hidden', padding: 0 }}>
-          {player.avatar_url
-            ? <img src={player.avatar_url} alt={player.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            : player.initials}
+    <div className="card stroke-card">
+      <div className="stroke-head">
+        <h3 className="h">{block.title}</h3>
+        <div className="ring" style={{ background: `conic-gradient(var(--gold) ${block.score * 3.6}deg, #332e1f 0)` }}>
+          <span className="h">{block.score}</span>
         </div>
       </div>
-      <div className="pcard-stats">
-        {[['GRL', grl], ['OVH', ovh], ['VOL', vol]].map(([l, v]) => (
-          <div className="stat-item" key={l}>
-            <div className="stat-val">{v}</div>
-            <div className="stat-lbl">{l}</div>
-          </div>
-        ))}
-      </div>
-      <div className="pcard-bars">
-        {[
-          ['Grundslag',  avg(s.forhånd || 50, s.baghånd || 50),     '#2d9e62'],
-          ['Overheads',  avg(s.bandeja || 50, s.vibora || 50, s.smash || 50), '#c9a227'],
-          ['Volleys',    avg(s.volley_forhånd || 50, s.volley_baghånd || 50), '#185fa5'],
-          ['Omstilling', avg(s.chiquita || 50, s.lob || 50),         '#854f0b'],
-        ].map(([l, v, c]) => (
-          <div className="bar-row" key={l}>
-            <div className="bar-lbl">{l}</div>
-            <div className="bar-track"><div className="bar-fill" style={{ width: `${v}%`, background: c }} /></div>
-            <div className="bar-val">{v}</div>
-          </div>
-        ))}
-      </div>
-    </button>
+      {block.sections.map(section => (
+        <div key={section.title}>
+          <div className="stroke-section">{section.title}</div>
+          {section.strokes.map(s => (
+            <div key={s.key} className="stroke">
+              <div className="stroke-label"><span>{s.label}</span><b>{s.value}</b></div>
+              <div className="bar"><div style={{ width: `${s.value}%` }} /></div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }
 
-// Full expanded card with drill-down
-export function PlayerCardDetail({ player, stats, awards, onBack }) {
-  const [openDrill, setOpenDrill] = useState(null)
-  const s = stats || {}
-  const { overall, off, def } = computeScores(s)
+export default function PlayerPage() {
+  const { id } = useParams()
+  const { data, error } = useData()
+  const { clubs } = useContext(AppContext)
+  const [tab, setTab] = useState('lunar')
+  if (!data) return <Loading error={error} />
 
-  const toggleDrill = (type) => setOpenDrill(p => p === type ? null : type)
+  const player = data.players.find(p => String(p.id) === id)
+  if (!player) return <p className="muted">Spilleren findes ikke. <Link to="/truppen">Til truppen</Link></p>
+
+  const profile = ratingProfile(data.statsByPlayer[player.id])
+  const rankedin = data.rankedinByPlayer[player.id]
+  const side = sideCode(player.position)
+  const teamNames = data.clubPlayers
+    .filter(cp => cp.player_id === player.id)
+    .map(cp => clubs.find(c => c.id === cp.club_id)?.name)
+    .filter(Boolean)
+  const points = computeRanking(data, quarterOf(todayISO()).key).find(r => r.player_id === player.id)?.points || 0
+  const trophies = trophiesFor(data, player.id)
+  const stats = tab === 'lunar' ? lunarStats(rankedin)
+    : tab === 'intern' ? internalStats(data, player, points)
+    : socialSummary(data, player)
+  const partners = data.partnerStats
+    .filter(s => s.player_id === player.id && s.matches_played >= 3 && data.playerById[s.partner_id])
+    .sort((a, b) => b.matches_won / b.matches_played - a.matches_won / a.matches_played)
+    .slice(0, 3)
+  const diff = rankedin?.standing_diff
 
   return (
     <>
-      <button className="back-btn" onClick={onBack}>← Alle spillere</button>
-      <div className="card-expanded">
-        <div className="card-exp-header">
-          <div className="card-exp-avatar" style={{ background: player.color, overflow: 'hidden', padding: 0 }}>
-            {player.avatar_url
-              ? <img src={player.avatar_url} alt={player.name} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-              : player.initials}
+      <Link to="/truppen" className="back-link">← Truppen</Link>
+      <section className="hero player-hero">
+        <div className="fifa">
+          <div className="fifa-inner">
+            <div className="fifa-rating h">{profile.overall}</div>
+            <div className="fifa-side">{SIDE_NAMES[side]}</div>
+            {player.avatar_url && <img className="fifa-photo" src={player.avatar_url} alt="" />}
+            <div className="fifa-name h">{player.name.trim().split(/\s+/).pop()}</div>
+            <div className="fifa-grid">
+              {profile.summary.map(s => <div key={s.label}><span className="h">{s.value}</span> {s.label}</div>)}
+            </div>
           </div>
-          <div style={{ flex: 1 }}>
-            <div className="card-exp-name">{player.name}</div>
-            <div className="card-exp-sub">Position: {player.position}</div>
+        </div>
+        <div className="player-info">
+          <div className="eyebrow" style={{ letterSpacing: 1 }}>
+            {[side === 'HY' ? 'Hybrid, begge sider' : `${SIDE_NAMES[side]} side`, ...teamNames].join(' · ')}
           </div>
-          <div className="card-exp-rating">{overall}</div>
+          <h1 className="h">{player.name}</h1>
+          <div className="stat-boxes">
+            <div className="stat-box">
+              <b className="h">{rankedin?.standing || '–'}</b>
+              <span>DPF {rankedin?.ranking_list || 'rangliste'}</span>
+            </div>
+            <div className="stat-box">
+              <b className="h gold">{diff > 0 ? `▲${diff}` : diff < 0 ? `▼${-diff}` : diff === 0 ? '0' : '–'}</b>
+              <span>Denne uge</span>
+            </div>
+            <div className="stat-box">
+              <b className="h">{points}</b>
+              <span>Interne point</span>
+            </div>
+          </div>
+          {profile.strong.length > 0 && (
+            <>
+              <div className="chip-label">Styrker</div>
+              <div className="chips">{profile.strong.map(s => <span key={s.key} className="chip filled">{s.label} {s.value}</span>)}</div>
+              <div className="chip-label">Skal trænes</div>
+              <div className="chips">{profile.weak.map(s => <span key={s.key} className="chip">{s.label} {s.value}</span>)}</div>
+            </>
+          )}
         </div>
+      </section>
 
-        <div className="awards-row">
-          {awards && awards.length > 0
-            ? awards.map((a, i) => {
-                const m = AWARD_META[a.award_type]
-                return m && !m.hideOnCard ? (
-                  <span key={i} className={`award-badge ${m.cls}`}>
-                    {m.emoji} {m.label} ×{a.count}
-                  </span>
-                ) : null
-              })
-            : <span style={{ fontSize: 12, color: '#6fafc4' }}>Ingen hæder endnu</span>
-          }
-        </div>
+      <h2 className="section-title h">Alle slag</h2>
+      <div className="stroke-grid">
+        {profile.blocks.map(b => <StrokeCard key={b.title} block={b} />)}
+      </div>
 
-        <div style={{ fontSize: 10, color: '#5fafc4', marginBottom: 8, letterSpacing: '.3px' }}>
-          Tryk på en blok for at se detaljer
-        </div>
+      <h2 className="section-title h">Statistik</h2>
+      <Pills label="Vælg statistik" value={tab} onChange={setTab} options={TABS} />
+      <div className="tiles">
+        {stats.tiles.map(([value, label]) => (
+          <div key={label} className="card tile"><b className="h">{value}</b><span>{label}</span></div>
+        ))}
+      </div>
+      <div className="card rows">
+        {stats.rows.length === 0
+          ? <div className="row muted">{stats.empty}</div>
+          : stats.rows.map(r => <div key={r.key} className="row"><span>{r.what}</span><b>{r.result}</b></div>)}
+      </div>
+      <p className="muted small" style={{ marginTop: 8 }}>{stats.source}</p>
 
-        <div className="score-blocks">
-          {[
-            { type: 'overall', val: overall, lbl: 'SAMLET',    hint: 'Alle kategorier' },
-            { type: 'off',     val: off,     lbl: 'OFFENSIV',  hint: 'Overheads · Volleys' },
-            { type: 'def',     val: def,     lbl: 'DEFENSIV',  hint: 'Grundslag · Omstilling' },
-          ].map(({ type, val, lbl, hint }) => (
-            <button
-              type="button"
-              key={type}
-              className={`score-block${openDrill === type ? ' open' : ''}`}
-              onClick={() => toggleDrill(type)}
-              aria-pressed={openDrill === type}
-            >
-              <div className="score-block-val">{val}</div>
-              <div className="score-block-lbl">{lbl}</div>
-              <div className="score-block-hint">{hint}</div>
-            </button>
+      {tab === 'intern' && partners.length > 0 && (
+        <>
+          <div className="chip-label">Bedste makkere (mindst 3 kampe)</div>
+          <div className="chips">
+            {partners.map(s => (
+              <Link key={s.partner_id} to={`/spiller/${s.partner_id}`} className="chip">
+                {data.playerById[s.partner_id].name} · {percent(s.matches_won, s.matches_played)}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h2 className="section-title h">Trofæskabet</h2>
+      {trophies.length === 0 ? (
+        <p className="muted">Ingen trofæer endnu.</p>
+      ) : (
+        <div className="trophy-grid">
+          {trophies.map(t => (
+            <div key={t.id} className="card trophy">
+              <div className="medal"><TrophyIcon /></div>
+              <strong>{t.title}</strong>
+              <small>{t.subtitle}</small>
+            </div>
           ))}
         </div>
-
-        {openDrill && <DrillPanel type={openDrill} s={s} />}
-      </div>
+      )}
     </>
-  )
-}
-
-
-// Partner stats section — vises nederst på det udvidede kort
-export function PartnerStatsSection({ partnerStats }) {
-  const qualified = (partnerStats || []).filter(ps => ps.matches_played >= 3)
-
-  if (qualified.length === 0) return (
-    <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '12px 14px', marginTop: 8 }}>
-      <div style={{ fontSize: 10, color: '#6fafc4', fontWeight: 700, letterSpacing: '.6px', textTransform: 'uppercase', marginBottom: 6 }}>
-        Makker-statistik
-      </div>
-      <div style={{ fontSize: 12, color: '#6fafc4' }}>
-        {(partnerStats || []).length > 0
-          ? 'Minimum 3 kampe sammen kræves for at vise statistik'
-          : 'Ingen kampe registreret endnu'}
-      </div>
-    </div>
-  )
-
-  return (
-    <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '12px 14px', marginTop: 8 }}>
-      <div style={{ fontSize: 10, color: '#6fafc4', fontWeight: 700, letterSpacing: '.6px', textTransform: 'uppercase', marginBottom: 10 }}>
-        Makker-statistik
-      </div>
-      {qualified.map((ps, i) => {
-        const winPct = ps.matches_played > 0 ? Math.round((ps.matches_won / ps.matches_played) * 100) : 0
-        return (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: '50%', background: ps.partner?.color || '#444',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11, fontWeight: 700, color: '#fff', flexShrink: 0
-            }}>{ps.partner?.initials || '?'}</div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 12, color: '#cde', fontWeight: 500 }}>{ps.partner?.name || 'Ukendt'}</div>
-              <div style={{ fontSize: 10, color: '#8fafc4', marginTop: 1 }}>
-                {ps.matches_played} kampe · {ps.matches_won}V {ps.matches_played - ps.matches_won}T · {winPct}% vundet
-              </div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#f5e642' }}>{ps.points_together}</div>
-              <div style={{ fontSize: 9, color: '#6fafc4' }}>point</div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
   )
 }
