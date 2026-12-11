@@ -6,7 +6,6 @@ const LINKS = [
   { to: '/kampe', title: 'Kampe og resultater', text: 'Kampprogram, indtastning af resultater, kalender' },
   { to: '/afstemning', title: 'Afstemning', text: 'Dagens spiller, detalje, flop og bommert' },
   { to: '/statistik', title: 'Statistik', text: 'Tabel over de officielle holdkampe' },
-  { to: '/boder', title: 'Bødekassen', text: 'Oversigt og registrering af bøder' },
   { to: '/admin', title: 'Admin', text: 'Spillere, ratings, arrangementer og trofæer' },
 ]
 

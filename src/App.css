@@ -55,12 +55,12 @@ button { font-family: inherit; }
 .brand em { font-style: normal; color: var(--gold); }
 
 .topnav {
-  width: 100%; display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; gap: 1px;
-  background: #17140e; border: 1px solid var(--line); border-radius: 999px; padding: 3px;
+  width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+  background: #17140e; border: 1px solid var(--line); border-radius: 22px; padding: 3px;
 }
 .topnav a {
-  display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 7px;
-  text-decoration: none; color: #f4efe0; border-radius: 999px; font-weight: 700; font-size: 11px;
+  display: flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 4px;
+  text-decoration: none; color: #f4efe0; border-radius: 999px; font-weight: 700; font-size: 12px;
 }
 .topnav a.active { background: var(--gold-gradient); color: var(--black); }
 
@@ -70,8 +70,8 @@ button { font-family: inherit; }
 @media (min-width: 860px) {
   .topbar { padding-left: 20px; padding-right: 20px; }
   .brand img { width: 48px; height: 48px; }
-  .topnav { width: auto; display: flex; gap: 4px; padding: 4px; }
-  .topnav a { min-height: 42px; padding: 0 18px; font-size: 14px; font-weight: 600; }
+  .topnav { width: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 4px; border-radius: 26px; }
+  .topnav a { min-height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; }
   .main { padding: 24px 20px 56px; }
 }
 
@@ -91,12 +91,30 @@ button { font-family: inherit; }
 .title em { font-style: normal; color: var(--gold); }
 .section-title { font-size: 31px; margin: 34px 0 14px; text-transform: uppercase; }
 
-.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill {
-  min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--line-strong); background: transparent; color: #f4efe0; font-weight: 600; font-size: 14px;
+  min-height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: transparent; color: #f4efe0; font-weight: 600; font-size: 12.5px;
 }
 .pill.on { background: var(--gold-gradient); border-color: var(--gold); color: var(--black); }
+
+/* ── Turneringer ── */
+.tourn-list { display: flex; flex-direction: column; gap: 12px; }
+.tourn { display: flex; gap: 14px; padding: 16px; }
+.tourn-date { flex: 0 0 48px; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 14px; background: var(--gold-gradient); color: var(--black); }
+.tourn-date b { font-size: 26px; line-height: 1; }
+.tourn-date span { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.tourn-body { flex: 1; min-width: 0; }
+.tourn h2 { font-size: 15px; line-height: 1.3; margin: 0 0 3px; }
+.tourn-body p { margin: 0; }
+.tourn ul { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tourn li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.tourn-faces { display: flex; }
+.tourn-faces .avatar + .avatar { margin-left: -10px; }
+.tourn-names { display: block; font-weight: 600; }
+.tourn-names a { color: inherit; text-decoration: none; }
+.tourn-class { display: block; font-size: 12px; color: var(--gold-light); }
+.tourn-link { display: inline-block; font-size: 13px; color: var(--gold-light); }
 
 .avatar {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;
@@ -227,6 +245,8 @@ button { font-family: inherit; }
 .table th:last-child, .table td:last-child { padding-right: 14px; }
 .table th { background: #201c12; color: var(--gold-light); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
 .table .left { text-align: left; }
+.table td:not(.left) { white-space: nowrap; }
+.table th:not(.left) { white-space: nowrap; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tr.lead td { background: rgba(212,175,55,.13); color: var(--gold-pale); font-weight: 600; }
 .table a { color: inherit; text-decoration: none; }

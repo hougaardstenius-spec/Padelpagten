@@ -212,6 +212,63 @@ async function fetchLunar(wanted) {
   return { byPlayer, teamRows }
 }
 
+// Kommende turneringer på DPF-ranglisten, som vores spillere er meldt til.
+// playerIds er Rankedin-ID → Rankedins interne spillernummer.
+async function fetchTournaments(playerIds) {
+  const today = new Date().toISOString().slice(0, 10)
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10) // turneringer over flere dage
+  const events = new Map()
+  for (const [rid, playerId] of playerIds) {
+    const { Payload = [] } = await rankedin(`Player/ParticipatedEventsAsync?PlayerId=${playerId}&Language=en&Skip=0&Take=20`)
+    for (const e of Payload) {
+      if (e.Type !== 4 || (e.StartDate || '').slice(0, 10) < weekAgo) continue // 4 = turnering
+      if (!events.has(e.Id)) events.set(e.Id, new Set())
+      events.get(e.Id).add(rid)
+    }
+    await sleep(150)
+  }
+
+  const byPlayer = new Map()
+  for (const [id, signedUp] of events) {
+    const { TournamentSidebarModel: info } = await rankedin(`Tournament/GetInfoAsync?id=${id}&language=en`)
+    const end = (info.EndDate || info.StartDate || '').slice(0, 10)
+    if (end < today || !info.Rankings?.some(r => r.Id === DPF_RANKING_ID)) continue
+    const base = {
+      id,
+      name: info.TournamentName.trim(),
+      start: info.StartDate.slice(0, 10),
+      end,
+      location: info.LocationName || info.ClubName || '',
+      url: `https://www.rankedin.com${info.Url}`,
+    }
+    const add = (rid, extra) => {
+      if (!byPlayer.has(rid)) byPlayer.set(rid, [])
+      byPlayer.get(rid).push({ ...base, class_name: '', partner: '', partner_rankedin_id: '', ...extra })
+    }
+
+    // Række og makker står i deltagerlisten for hver række
+    const seen = new Set()
+    for (const cls of info.Classes || []) {
+      if (/aflyst/i.test(cls.Name)) continue
+      const { Participants = [] } = await rankedin(`Tournament/GetPlayersForClassAsync?tournamentId=${id}&tournamentClassId=${cls.Id}&language=en`)
+      for (const { Participant: entry } of Participants) {
+        const pair = [entry?.FirstPlayer, entry?.SecondPlayer]
+        pair.forEach((me, i) => {
+          if (!me || !signedUp.has(me.RankedinId)) return
+          seen.add(me.RankedinId)
+          if (entry.HasCancelation) return
+          const partner = pair[1 - i]
+          add(me.RankedinId, { class_name: cls.Name.trim(), partner: partner?.Name || '', partner_rankedin_id: partner?.RankedinId || '' })
+        })
+      }
+      await sleep(100)
+    }
+    // Tilmeldt, men endnu ikke placeret i en række
+    signedUp.forEach(rid => { if (!seen.has(rid)) add(rid) })
+  }
+  return byPlayer
+}
+
 async function buildData(players) {
   const wanted = new Set(players.map(p => p.rankedin_id))
   const rankings = await fetchRankings(wanted)
@@ -224,6 +281,7 @@ async function buildData(players) {
   }
 
   const rows = []
+  const playerIds = new Map()
   for (const player of players) {
     const rid = player.rankedin_id
     const row = {
@@ -239,12 +297,26 @@ async function buildData(players) {
       const [w, l] = String(profile.Statistics?.WinLossDoublesCurrentYear || '0-0').split('-').map(Number)
       row.wins_year = w || 0
       row.losses_year = l || 0
+      if (profile.Header?.PlayerId) playerIds.set(rid, profile.Header.PlayerId)
     } catch (err) {
       console.warn(`Ingen profil for ${rid}: ${err.message}`)
     }
     if (lunar) row.lunar = lunar.byPlayer.get(rid) || { teams: [], matches: [], played: 0, won: 0 }
     rows.push(row)
     await sleep(150)
+  }
+
+  // Turneringerne gemmes sammen med Lunar-data i kolonnen "lunar", så databasen ikke skal ændres
+  if (lunar) {
+    let tournaments = null
+    try {
+      tournaments = await fetchTournaments(playerIds)
+    } catch (err) {
+      console.warn('Turneringer kunne ikke hentes:', err.message)
+    }
+    rows.forEach((row, i) => {
+      row.lunar = { ...row.lunar, tournaments: tournaments ? tournaments.get(players[i].rankedin_id) || [] : null }
+    })
   }
   return { rows, teamRows: lunar?.teamRows || [] }
 }

@@ -7,6 +7,7 @@ import Cards from './pages/Cards'
 import PlayerPage from './components/PlayerCard'
 import Teams from './pages/Teams'
 import Ranking from './pages/Ranking'
+import Tournaments from './pages/Tournaments'
 import Social from './pages/Social'
 import Lineup from './pages/Lineup'
 import More from './pages/More'
@@ -24,9 +25,11 @@ const NAV = [
   { to: '/truppen', label: 'Truppen', also: ['/spiller'] },
   { to: '/hold', label: 'Hold' },
   { to: '/rangliste', label: 'Rangliste' },
+  { to: '/turneringer', label: 'Turneringer' },
   { to: '/socialt', label: 'Socialt' },
   { to: '/udtagelse', label: 'Udtagelse' },
-  { to: '/mere', label: 'Mere', also: ['/kampe', '/afstemning', '/statistik', '/boder', '/admin'] },
+  { to: '/boder', label: 'Bødekassen' },
+  { to: '/mere', label: 'Mere', also: ['/kampe', '/afstemning', '/statistik', '/admin'] },
 ]
 
 function Nav({ className }) {
@@ -106,6 +109,7 @@ export default function App() {
               <Route path="/spiller/:id" element={<PlayerPage />} />
               <Route path="/hold" element={<Teams />} />
               <Route path="/rangliste" element={<Ranking />} />
+              <Route path="/turneringer" element={<Tournaments />} />
               <Route path="/socialt" element={<Social />} />
               <Route path="/udtagelse" element={<Lineup />} />
               <Route path="/mere" element={<More />} />
