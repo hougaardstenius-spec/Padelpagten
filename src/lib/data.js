@@ -16,6 +16,9 @@ const QUERIES = {
   events: () => supabase.from('padel_social_events').select('*').order('event_date', { ascending: false }),
   attendance: () => supabase.from('padel_social_attendance').select('*'),
   trophies: () => supabase.from('padel_trophies').select('*').order('awarded_on', { ascending: false }),
+  // supabase-klip.sql
+  clips: () => supabase.from('padel_clips').select('*').order('created_at', { ascending: false }),
+  clipLikes: () => supabase.from('padel_clip_likes').select('*'),
 }
 
 // Spillerkort i public/avatars, navngivet efter Rankedin-ID.
@@ -47,6 +50,7 @@ async function fetchData() {
   keys.forEach((k, i) => { data[k] = results[i].data || [] })
   if (results[keys.indexOf('players')].error) throw new Error('Kunne ikke hente spillerne')
 
+  data.clipsReady = !results[keys.indexOf('clips')].error
   data.players = data.players.map(withCard)
   data.statsByPlayer = Object.fromEntries(data.stats.map(s => [s.player_id, s]))
   data.rankedinByPlayer = Object.fromEntries(data.rankedin.map(r => [r.player_id, r]))

@@ -2,6 +2,7 @@
 import React, { useState, useContext } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useData } from '../lib/data'
+import ClipList, { MeSelect, useMe } from './ClipList'
 import { AppContext } from '../App'
 import {
   computeRanking, longDate, percent, quarterOf, ratingProfile, seasonOf, shortDate,
@@ -97,9 +98,10 @@ function StrokeCard({ block }) {
 
 export default function PlayerPage() {
   const { id } = useParams()
-  const { data, error } = useData()
+  const { data, error, reload } = useData()
   const { clubs } = useContext(AppContext)
   const [tab, setTab] = useState('lunar')
+  const [me, setMe] = useMe(data)
   if (!data) return <Loading error={error} />
 
   const player = data.players.find(p => String(p.id) === id)
@@ -122,6 +124,7 @@ export default function PlayerPage() {
     .sort((a, b) => b.matches_won / b.matches_played - a.matches_won / a.matches_played)
     .slice(0, 3)
   const diff = rankedin?.standing_diff
+  const clips = data.clips.filter(c => c.player_ids?.includes(player.id))
 
   return (
     <>
@@ -224,6 +227,14 @@ export default function PlayerPage() {
               <small>{t.subtitle}</small>
             </div>
           ))}
+        </div>
+      )}
+
+      {clips.length > 0 && (
+        <div className="narrow" style={{ margin: 0 }}>
+          <h2 className="section-title h">Klip</h2>
+          <MeSelect data={data} me={me} onChange={setMe} />
+          <ClipList clips={clips} data={data} reload={reload} me={me} />
         </div>
       )}
     </>
