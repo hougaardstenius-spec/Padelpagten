@@ -1,4 +1,4 @@
-import React, { useState, useEffect, createContext } from 'react'
+import React, { useState, useEffect, useRef, createContext } from 'react'
 import { HashRouter, Routes, Route, NavLink, Link, Navigate, useLocation } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { loadAuth, saveAuth, clearAuth, getAuthLevel } from './lib/auth'
@@ -32,20 +32,48 @@ const NAV = [
   { to: '/mere', label: 'Mere', also: ['/kampe', '/afstemning', '/statistik', '/admin'] },
 ]
 
-function Nav({ className }) {
+function Nav() {
   const { pathname } = useLocation()
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => { setOpen(false) }, [pathname])
+
+  // Luk menuen ved tryk udenfor eller Escape
+  useEffect(() => {
+    if (!open) return
+    const onPointer = e => { if (!ref.current.contains(e.target)) setOpen(false) }
+    const onKey = e => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
   return (
-    <nav className={className} aria-label="Hovedmenu">
-      {NAV.map(item => {
-        const alsoActive = item.also?.some(p => pathname.startsWith(p))
-        return (
-          <NavLink key={item.to} to={item.to}
-            className={({ isActive }) => (isActive || alsoActive ? 'active' : '')}>
-            {item.label}
-          </NavLink>
-        )
-      })}
-    </nav>
+    <div className="nav-drop" ref={ref}>
+      <button type="button" className="nav-btn" aria-expanded={open} aria-controls="hovedmenu" onClick={() => setOpen(o => !o)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+          <path d={open ? 'M6 6l12 12M18 6L6 18' : 'M4 7h16M4 12h16M4 17h16'} />
+        </svg>
+        Menu
+      </button>
+      {open && (
+        <nav id="hovedmenu" className="nav-list" aria-label="Hovedmenu">
+          {NAV.map(item => {
+            const alsoActive = item.also?.some(p => pathname.startsWith(p))
+            return (
+              <NavLink key={item.to} to={item.to} onClick={() => setOpen(false)}
+                className={({ isActive }) => (isActive || alsoActive ? 'active' : '')}>
+                {item.label}
+              </NavLink>
+            )
+          })}
+        </nav>
+      )}
+    </div>
   )
 }
 
@@ -99,7 +127,7 @@ export default function App() {
               <img src={`${process.env.PUBLIC_URL}/logo.png`} alt="" />
               <span className="h">PADEL<em>PAGTEN</em></span>
             </Link>
-            <Nav className="topnav" />
+            <Nav />
           </header>
 
           <main className="main">

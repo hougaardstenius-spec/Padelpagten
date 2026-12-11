@@ -44,7 +44,7 @@ button { font-family: inherit; }
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
 .topbar {
   position: sticky; top: 0; z-index: 50;
-  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
   border-bottom: 1px solid rgba(212,175,55,.35);
   background: var(--black);
@@ -54,15 +54,22 @@ button { font-family: inherit; }
 .brand span { font-size: 24px; letter-spacing: 1.5px; }
 .brand em { font-style: normal; color: var(--gold); }
 
-.topnav {
-  width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
-  background: #17140e; border: 1px solid var(--line); border-radius: 22px; padding: 3px;
+.nav-drop { position: relative; }
+.nav-btn {
+  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; cursor: pointer;
+  border-radius: 999px; border: 1px solid var(--line-strong); background: #17140e; color: #f4efe0; font-weight: 700; font-size: 14px;
 }
-.topnav a {
-  display: flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 4px;
-  text-decoration: none; color: #f4efe0; border-radius: 999px; font-weight: 700; font-size: 12px;
+.nav-list {
+  position: absolute; right: 0; top: calc(100% + 10px); width: 220px; max-height: calc(100dvh - 90px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: #17140e; border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 18px 44px rgba(0,0,0,.7);
 }
-.topnav a.active { background: var(--gold-gradient); color: var(--black); }
+.nav-list a {
+  display: flex; align-items: center; flex-shrink: 0; min-height: 44px; padding: 0 14px;
+  text-decoration: none; color: #f4efe0; border-radius: 14px; font-weight: 600; font-size: 15px;
+}
+.nav-list a:hover { background: rgba(212,175,55,.14); }
+.nav-list a.active { background: var(--gold-gradient); color: var(--black); }
 
 .main { flex: 1; width: 100%; max-width: 1140px; margin: 0 auto; padding: 18px 16px 48px; }
 .narrow { max-width: 900px; margin: 0 auto; }
@@ -70,8 +77,6 @@ button { font-family: inherit; }
 @media (min-width: 860px) {
   .topbar { padding-left: 20px; padding-right: 20px; }
   .brand img { width: 48px; height: 48px; }
-  .topnav { width: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 4px; border-radius: 26px; }
-  .topnav a { min-height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; }
   .main { padding: 24px 20px 56px; }
 }
 
