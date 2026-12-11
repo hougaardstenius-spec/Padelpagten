@@ -26,9 +26,15 @@ const CARD_IDS = [
   'R000180140', 'R000190046', 'R000204107', 'R000185032', 'R000228610', 'R000132758',
 ]
 
+// Spillere uden registreret Rankedin-ID findes på navnet
+const CARD_NAMES = [[/kynde/i, 'simon-kynde']]
+
 export function withCard(player) {
-  if (!CARD_IDS.includes(player.rankedin_id)) return player
-  const base = `${process.env.PUBLIC_URL}/avatars/${player.rankedin_id}`
+  const file = CARD_IDS.includes(player.rankedin_id)
+    ? player.rankedin_id
+    : CARD_NAMES.find(([name]) => name.test(player.name || ''))?.[1]
+  if (!file) return player
+  const base = `${process.env.PUBLIC_URL}/avatars/${file}`
   return { ...player, card_url: `${base}.webp`, avatar_url: `${base}-face.webp` }
 }
 
