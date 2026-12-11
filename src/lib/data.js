@@ -18,6 +18,20 @@ const QUERIES = {
   trophies: () => supabase.from('padel_trophies').select('*').order('awarded_on', { ascending: false }),
 }
 
+// Spillerkort i public/avatars, navngivet efter Rankedin-ID.
+// Nyt billede: læg <ID>.webp og <ID>-face.webp i mappen og tilføj ID'et her.
+const CARD_IDS = [
+  'R000142565', 'R000269356', 'R000080838', 'R000195706', 'R000080329', 'R000211702',
+  'R000228529', 'R000217042', 'R000132800', 'R000184651', 'R000195107', 'R000171986',
+  'R000180140', 'R000190046', 'R000204107', 'R000185032', 'R000228610', 'R000132758',
+]
+
+export function withCard(player) {
+  if (!CARD_IDS.includes(player.rankedin_id)) return player
+  const base = `${process.env.PUBLIC_URL}/avatars/${player.rankedin_id}`
+  return { ...player, card_url: `${base}.webp`, avatar_url: `${base}-face.webp` }
+}
+
 let cache = null
 
 async function fetchData() {
@@ -27,6 +41,7 @@ async function fetchData() {
   keys.forEach((k, i) => { data[k] = results[i].data || [] })
   if (results[keys.indexOf('players')].error) throw new Error('Kunne ikke hente spillerne')
 
+  data.players = data.players.map(withCard)
   data.statsByPlayer = Object.fromEntries(data.stats.map(s => [s.player_id, s]))
   data.rankedinByPlayer = Object.fromEntries(data.rankedin.map(r => [r.player_id, r]))
   data.playerById = Object.fromEntries(data.players.map(p => [p.id, p]))

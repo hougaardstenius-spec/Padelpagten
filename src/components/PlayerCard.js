@@ -127,6 +127,17 @@ export default function PlayerPage() {
     <>
       <Link to="/truppen" className="back-link">← Truppen</Link>
       <section className="hero player-hero">
+        {player.card_url ? (
+          <div className="art-card">
+            <img src={player.card_url} alt={`Spillerkort for ${player.name}`} width="600" height="818" />
+            <div className="art-stats">
+              <div className="fifa-rating h">{profile.overall}</div>
+              <div className="fifa-grid">
+                {profile.summary.map(s => <div key={s.label}><span className="h">{s.value}</span> {s.label}</div>)}
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="fifa">
           <div className="fifa-inner">
             <div className="fifa-rating h">{profile.overall}</div>
@@ -138,6 +149,7 @@ export default function PlayerPage() {
             </div>
           </div>
         </div>
+        )}
         <div className="player-info">
           <div className="eyebrow" style={{ letterSpacing: 1 }}>
             {[side === 'HY' ? 'Hybrid, begge sider' : `${SIDE_NAMES[side]} side`, ...teamNames].join(' · ')}

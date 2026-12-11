@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../hooks/useToast'
 import { avg } from '../lib/helpers'
+import { withCard } from '../lib/data'
 import { AppContext } from '../App'
 import { SocialAdmin, TrophyAdmin } from './AdminExtras'
 
@@ -502,8 +503,8 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
                   {clubPs.map(p => (
                     <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--color-background-primary)', borderRadius: 10, padding: '8px 12px' }}>
                       <div style={{ width: 34, height: 34, borderRadius: '50%', background: p.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
-                        {p.avatar_url
-                          ? <img src={p.avatar_url} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        {withCard(p).avatar_url
+                          ? <img src={withCard(p).avatar_url} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
                           : p.initials}
                       </div>
                       <div style={{ flex: 1 }}>

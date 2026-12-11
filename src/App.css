@@ -152,7 +152,17 @@ button { font-family: inherit; }
 .pc-last { font-size: 23px; line-height: 1.05; text-transform: uppercase; overflow-wrap: anywhere; }
 .pc-foot { margin-top: auto; padding-top: 10px; font-size: 12px; color: var(--muted); }
 
+.pc-art { padding: 8px; }
+.pc-art img { width: 100%; height: auto; aspect-ratio: 600 / 818; object-fit: cover; border-radius: 18px; }
+.pc-art-foot { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px 0; font-size: 12px; color: var(--muted); text-align: right; }
+
 /* ── Spillerside ── */
+.art-card { flex: 0 1 300px; min-width: 0; }
+.art-card > img { display: block; width: 100%; height: auto; border-radius: 22px; box-shadow: 0 18px 44px rgba(212,175,55,.28); }
+.art-stats { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 10px 18px; border-radius: 22px; background: linear-gradient(135deg, #fbefb9, #d4af37 55%, #a87f1c); color: var(--black); }
+.art-stats .fifa-rating { font-size: 52px; }
+.art-stats .fifa-grid { flex: 1; grid-template-columns: repeat(3, 1fr); padding: 0; font-size: 11px; gap: 0 6px; }
+.art-stats .fifa-grid span { font-size: 21px; }
 .back-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
 .player-hero { display: flex; flex-wrap: wrap; gap: 28px; align-items: center; justify-content: center; }
 .fifa {

@@ -26,6 +26,22 @@ const splitName = name => {
 
 function PlayerTile({ player, shownValue, clubLabel, rankedin }) {
   const [first, last] = splitName(player.name)
+  const side = SIDE_NAMES[sideCode(player.position)]
+  const dpf = rankedin?.standing ? ` · DPF ${rankedin.standing}` : ''
+
+  // Har spilleren et tegnet kort, står navn og hold allerede på billedet
+  if (player.card_url) {
+    return (
+      <Link to={`/spiller/${player.id}`} className="pc pc-art">
+        <img src={player.card_url} alt={player.name} width="600" height="818" loading="lazy" />
+        <span className="pc-art-foot">
+          <span className="pc-rating h">{shownValue}</span>
+          <span>{rankedin?.standing ? `DPF ${rankedin.standing}` : side}</span>
+        </span>
+      </Link>
+    )
+  }
+
   return (
     <Link to={`/spiller/${player.id}`} className="pc">
       <span className="pc-top">
@@ -36,7 +52,7 @@ function PlayerTile({ player, shownValue, clubLabel, rankedin }) {
       <span className="pc-first">{first || ' '}</span>
       <span className="pc-last h">{last}</span>
       <span className="pc-foot">
-        {SIDE_NAMES[sideCode(player.position)]}{rankedin?.standing ? ` · DPF ${rankedin.standing}` : ''}
+        {side}{dpf}
       </span>
     </Link>
   )
