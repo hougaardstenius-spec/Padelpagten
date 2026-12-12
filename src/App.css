@@ -201,7 +201,8 @@ button { font-family: inherit; }
 /* ── Truppen ── */
 .squad-hero { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-end; justify-content: space-between; }
 .squad-hero h1 { font-size: 72px; line-height: .95; margin-top: 6px; }
-.squad-hero .gold-banner { flex: 0 1 430px; }
+.banner-stack { display: flex; flex-direction: column; gap: 10px; flex: 0 1 430px; }
+.banner-stack:empty { display: none; }
 .filters { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .filter-row input, .filter-row select {
@@ -323,6 +324,8 @@ button { font-family: inherit; }
 
 /* ── Tilmelding ── */
 .signup { padding: 16px; }
+.signup.focused { border: 2px solid var(--gold); }
+.signup > .btn-line { margin-top: 8px; }
 .signup-top { display: flex; gap: 14px; align-items: center; }
 .rsvp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .rsvp button {
@@ -413,6 +416,16 @@ input:not([type="range"]):not([type="checkbox"]), select {
 .vote-submitted { background: rgba(212,175,55,.14); border: 1px solid var(--line-strong); border-radius: 20px; padding: 24px; text-align: center; color: var(--gold-pale); }
 
 /* ── Kampe ── */
+.match-tools { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.match-selects { display: flex; flex-wrap: wrap; gap: 8px; }
+.match-selects select { min-height: 40px; padding: 0 12px; font-size: 16px; flex: 1 1 140px; min-width: 0; }
+.match-card { padding: 14px 16px; margin-bottom: 10px; }
+.match-card.focused { border: 2px solid var(--gold); }
+.match-card .fixture-body .opponent { line-height: 1.4; }
+.match-result { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.6; }
+.match-result b { color: var(--gold-pale); }
+.match-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.match-actions:empty { display: none; }
 .match-type-pill { font-size: 10px; padding: 3px 9px; border-radius: 999px; font-weight: 700; margin-left: 6px; }
 .pill-official { background: var(--gold-gradient); color: var(--black); }
 .pill-training { border: 1px solid rgba(255,255,255,.45); color: #fff; }

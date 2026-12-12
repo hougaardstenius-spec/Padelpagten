@@ -6,51 +6,8 @@ import { useData } from '../lib/data'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
 import { APP_URL, longDate, todayISO } from '../lib/helpers'
-import { Pills, Loading } from '../components/ui'
-
-const shortName = name => name.replace(/\s*x\s*rulo\.dk/i, '').trim()
-
-// Kobler vores hold til holdet på Rankedin: først på navnet, ellers på hvem der spiller der
-function linkLeagueTeams(clubs, data) {
-  // Hold fra tidligere sæsoner opdateres ikke længere og springes over
-  const newest = Math.max(0, ...data.leagueTeams.map(t => Date.parse(t.updated_at) || 0))
-  const teams = data.leagueTeams.filter(t => newest - (Date.parse(t.updated_at) || 0) < 3 * 86400000)
-  const links = {}
-  const taken = new Set()
-  const link = (clubId, team) => {
-    if (links[clubId] || taken.has(team.team_id)) return
-    links[clubId] = team
-    taken.add(team.team_id)
-  }
-
-  clubs.forEach(c => {
-    const sameName = teams.find(t => shortName(t.team_name).toLowerCase() === c.name.toLowerCase())
-    if (sameName) link(c.id, sameName)
-  })
-
-  const candidates = []
-  clubs.forEach(c => {
-    const ids = data.players
-      .filter(p => p.rankedin_id && data.clubPlayers.some(cp => cp.club_id === c.id && cp.player_id === p.id))
-      .map(p => p.rankedin_id)
-    teams.forEach(team => {
-      const overlap = (team.player_rankedin_ids || []).filter(id => ids.includes(id)).length
-      if (overlap >= 3) candidates.push({ clubId: c.id, team, overlap })
-    })
-  })
-  candidates.sort((a, b) => b.overlap - a.overlap).forEach(x => link(x.clubId, x.team))
-  return links
-}
-
-function DateBox({ iso }) {
-  const date = iso ? new Date(`${iso}T12:00:00`) : null
-  return (
-    <div className="date-box">
-      <b className="h">{date ? date.getDate() : '?'}</b>
-      <span>{date ? date.toLocaleDateString('da-DK', { month: 'short' }).replace('.', '') : ''}</span>
-    </div>
-  )
-}
+import { Pills, Loading, DateBox } from '../components/ui'
+import { createFromFixture, linkLeagueTeams, openFixtures, shortName } from '../lib/league'
 
 function Result({ match }) {
   const us = match.is_home ? match.home_score : match.away_score
@@ -120,30 +77,16 @@ export default function Teams() {
       title: m.opponent ? `Mod ${m.opponent}` : m.title,
       meta: [m.match_type === 'official' ? 'Holdkamp' : 'Ranglistekamp', m.location],
     })),
-    ...(league?.fixtures || [])
-      .filter(f => !f.played && f.date >= todayISO() && !clubMatches.some(m => m.match_date === f.date))
-      .map(f => ({
+    ...openFixtures(league, clubMatches).map(f => ({
         key: `r${f.id}`, fixture: f, date: f.date, official: true,
         title: `Mod ${f.is_home ? f.away : f.home}`,
         meta: [f.is_home ? 'Hjemme' : 'Ude', f.time, f.location],
       })),
   ].sort((a, b) => a.date.localeCompare(b.date))
 
-  // En kamp fra Rankedin oprettes i appen, første gang nogen svarer på den
-  const createFromFixture = async (f) => {
-    const { data: found } = await supabase.from('matches').select('*').eq('club_id', club.id).eq('match_date', f.date)
-    if (found?.length) return found[0].id
-    const { data: created } = await supabase.from('matches').insert({
-      title: `Lunar Ligaen${f.round ? `, runde ${f.round}` : ''}`,
-      match_date: f.date, location: f.location || null, match_type: 'official',
-      opponent: f.is_home ? f.away : f.home, voting_open: false, club_id: club.id,
-    }).select().single()
-    return created?.id
-  }
-
   const answer = async (item, status) => {
     if (!me) { showToast('Vælg først dit navn øverst'); return }
-    const matchId = item.matchId || await createFromFixture(item.fixture)
+    const matchId = item.matchId || await createFromFixture(item.fixture, club.id)
     if (!matchId) { showToast('Kunne ikke gemme — prøv igen'); return }
     const next = answers[matchId]?.[me] === status ? 'pending' : status
     const { error: saveError } = await supabase.from('match_lineup')

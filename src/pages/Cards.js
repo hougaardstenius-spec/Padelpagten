@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { AppContext } from '../App'
 import { ratingProfile, seasonOf, sideCode, SIDE_NAMES, STROKE_LAYOUT, todayISO } from '../lib/helpers'
-import { TeamPills, Pills, Avatar, Loading } from '../components/ui'
+import { TeamPills, Pills, Avatar, Loading, InternalClimber } from '../components/ui'
 
 const SIDE_FILTERS = [
   { value: 'alle', label: 'Alle sider' },
@@ -104,16 +104,19 @@ export default function Cards() {
           <div className="eyebrow">Sæson {seasonOf(todayISO()).label}</div>
           <h1 className="h">TRUPPEN</h1>
         </div>
-        {climber && (
-          <Link to={`/spiller/${climber.player_id}`} className="gold-banner">
-            <span className="big h">▲{climber.standing_diff}</span>
-            <span>
-              <span className="label">Ugens højdespringer · uge {climber.week}</span>
-              <span className="name h">{data.playerById[climber.player_id].name}</span>
-              <span className="small">Nu nr. {climber.standing} på DPF's rangliste</span>
-            </span>
-          </Link>
-        )}
+        <div className="banner-stack">
+          {climber && (
+            <Link to={`/spiller/${climber.player_id}`} className="gold-banner">
+              <span className="big h">▲{climber.standing_diff}</span>
+              <span>
+                <span className="label">Ugens højdespringer, DPF · uge {climber.week}</span>
+                <span className="name h">{data.playerById[climber.player_id].name}</span>
+                <span className="small">Nu nr. {climber.standing} på DPF's rangliste</span>
+              </span>
+            </Link>
+          )}
+          <InternalClimber data={data} />
+        </div>
       </section>
 
       <div className="filters">

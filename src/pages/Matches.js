@@ -1,17 +1,28 @@
-import React, { useState, useEffect, useContext } from 'react'
+// Kampe: åbne kampe med tilmelding, arkiv over spillede kampe og registrering af resultater
+import React, { useState, useEffect, useContext, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { downloadICS, formatDate, todayISO, APP_URL } from '../lib/helpers'
+import { useData } from '../lib/data'
+import { createFromFixture, linkLeagueTeams, openFixtures } from '../lib/league'
+import { downloadICS, todayISO, weekStart, setScores, APP_URL } from '../lib/helpers'
 import { LoginForm } from '../components/Login'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
 import { MeSelect, useMe } from '../components/ClipList'
+import { Pills, Loading, DateBox } from '../components/ui'
 
 const EMPTY_FORM = {
   title: '', match_date: '', location: '', match_type: 'training', opponent: '', club_id: '',
   set1_us: '', set1_them: '', set2_us: '', set2_them: '', set3_us: '', set3_them: '',
 }
-const MIN_PLAYERS = 6
+const NO_FILTERS = { type: 'alle', team: '', player: '' }
+const TYPES = [
+  { value: 'alle', label: 'Alle' },
+  { value: 'training', label: 'Ranglistekampe' },
+  { value: 'official', label: 'Holdkampe' },
+]
+
+const monthName = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('da-DK', { month: 'long', year: 'numeric' })
 
 function SetInput({ label, us, them, onUs, onThem }) {
   return (
@@ -49,18 +60,26 @@ function computePreview(form) {
   return { won, setsUs, setsThem, total: (base + bonus) * multiplier, scoreStr: sets.map(([u, t]) => `${u}-${t}`).join(' / '), multiplier }
 }
 
+function PlayerSelect({ players, value, onChange, exclude, label }) {
+  return (
+    <select value={value || ''} onChange={e => onChange(e.target.value || null)} aria-label={label}
+      style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(212,175,55,.3)', fontSize: 16 }}>
+      <option value="">Vælg spiller</option>
+      {players.filter(p => !exclude.includes(p.id)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  )
+}
+
 export default function Matches() {
-  const [matches, setMatches] = useState([])
-  const [players, setPlayers] = useState([])
-  const [lineups, setLineups] = useState({}) // { match_id: [{player_id, status}] }
-  const [clubPlayers, setClubPlayers] = useState([])
+  const { data, error, reload } = useData()
   const { clubs, auth } = useContext(AppContext)
-  const canCreateOfficial = auth?.level === 'master' || auth?.level === 'captain'
+  const canRecord = auth?.level === 'master' || auth?.level === 'captain'
   const [params] = useSearchParams()
   const focusId = params.get('kamp')
-  const playerById = Object.fromEntries(players.map(p => [p.id, p]))
-  const [me, setMe] = useMe({ playerById })
-  const [loading, setLoading] = useState(true)
+  const [lineups, setLineups] = useState(null) // { kamp-id: [{ player_id, status }] }
+  const [me, setMe] = useMe(data)
+  const [chosenTab, setChosenTab] = useState(null)
+  const [filters, setFilters] = useState(NO_FILTERS)
   const [showModal, setShowModal] = useState(false)
   const [modalMode, setModalMode] = useState('add')
   const [selectedMatch, setSelectedMatch] = useState(null)
@@ -69,32 +88,82 @@ export default function Matches() {
   const [losePair, setLosePair] = useState([null, null])
   const { showToast, ToastEl } = useToast()
 
-  useEffect(() => { load() }, [])
+  const loadLineups = useCallback(async () => {
+    const { data: rows } = await supabase.from('match_lineup').select('*')
+    const grouped = {}
+    ;(rows || []).forEach(l => { (grouped[l.match_id] = grouped[l.match_id] || []).push(l) })
+    setLineups(grouped)
+  }, [])
+  useEffect(() => { loadLineups() }, [loadLineups])
 
   // Kommer man fra et delt link, rulles der hen til kampen
+  const ready = Boolean(data && lineups)
   useEffect(() => {
-    if (focusId && !loading) document.getElementById(`kamp-${focusId}`)?.scrollIntoView({ block: 'center' })
-  }, [focusId, loading])
+    if (focusId && ready) document.getElementById(`kamp-${focusId}`)?.scrollIntoView({ block: 'center' })
+  }, [focusId, ready])
 
-  async function load() {
-    const [{ data: m }, { data: p }, { data: lu }, { data: cp }] = await Promise.all([
-      supabase.from('matches').select('*').order('match_date', { ascending: false }),
-      supabase.from('players').select('*').order('name'),
-      supabase.from('match_lineup').select('*'),
-      supabase.from('club_players').select('*'),
-    ])
-    setMatches(m || [])
-    setPlayers(p || [])
-    setClubPlayers(cp || [])
-    // Gruppér lineups per kamp
-    const grouped = {}
-    ;(lu || []).forEach(l => {
-      if (!grouped[l.match_id]) grouped[l.match_id] = []
-      grouped[l.match_id].push(l)
-    })
-    setLineups(grouped)
-    setLoading(false)
-  }
+  if (!ready) return <Loading error={error} />
+
+  const refresh = () => Promise.all([reload(), loadLineups()])
+  const today = todayISO()
+  const monday = weekStart(today)
+  const clubName = id => clubs.find(c => c.id === id)?.name
+  const onTeam = (clubId, playerId) => data.clubPlayers.some(cp => String(cp.club_id) === String(clubId) && cp.player_id === playerId)
+
+  // Kampe oprettet i appen + kommende holdkampe fra Rankedin, som ingen har svaret på endnu
+  const league = linkLeagueTeams(clubs, data)
+  const items = [
+    ...data.matches.map(m => ({ key: String(m.id), match: m })),
+    ...clubs.flatMap(c => openFixtures(league[c.id], data.matches.filter(m => m.club_id === c.id)).map(f => ({
+      key: `r${f.id}`,
+      fixture: f,
+      match: {
+        title: `Lunar Ligaen${f.round ? `, runde ${f.round}` : ''}`, match_date: f.date, match_type: 'official',
+        location: [f.time && `kl. ${f.time}`, f.location].filter(Boolean).join(' · '),
+        opponent: f.is_home ? f.away : f.home, club_id: c.id,
+      },
+    }))),
+  ].map(item => {
+    const m = item.match
+    const results = m.id ? data.matchPlayers.filter(x => x.match_id === m.id) : []
+    const answers = (m.id && lineups[m.id]) || []
+    const idsWith = status => answers.filter(l => l.status === status).map(l => l.player_id)
+    const open = !m.score_us && m.match_date >= today
+    return {
+      ...item,
+      results,
+      open,
+      archived: !open && m.match_date < monday,
+      official: m.match_type === 'official',
+      yes: idsWith('confirmed'),
+      no: idsWith('declined'),
+      // Med i kampen: dem på resultatet, ellers dem der er meldt til
+      players: results.length ? results.map(r => r.player_id) : idsWith('confirmed'),
+    }
+  })
+
+  const focused = items.find(i => i.key === focusId)
+  const tab = chosenTab || (focused?.archived ? 'arkiv' : 'kampe')
+  const filtering = filters.type !== 'alle' || filters.team || filters.player
+  const setFilter = (key, value) => setFilters(f => ({ ...f, [key]: value }))
+
+  const matchesFilters = i =>
+    (filters.type === 'alle' || i.match.match_type === filters.type) &&
+    (!filters.team || String(i.match.club_id) === filters.team || (!i.official && i.players.some(id => onTeam(filters.team, id)))) &&
+    (!filters.player || i.players.includes(filters.player))
+
+  const shown = items.filter(matchesFilters)
+  const byDate = (a, b) => a.match.match_date.localeCompare(b.match.match_date)
+  const openMatches = shown.filter(i => i.open).sort(byDate)
+  const thisWeek = shown.filter(i => !i.open && !i.archived).sort((a, b) => byDate(b, a))
+  const archive = shown.filter(i => i.archived).sort((a, b) => byDate(b, a))
+  const months = [...new Set(archive.map(i => monthName(i.match.match_date)))]
+
+  const names = ids => ids.map(id => data.playerById[id]?.name).filter(Boolean)
+  // Holdkampe: holdets spillere, der hverken har meldt til eller fra
+  const waitingFor = item => item.official && item.match.club_id
+    ? data.players.filter(p => onTeam(item.match.club_id, p.id) && !item.yes.includes(p.id) && !item.no.includes(p.id)).map(p => p.id)
+    : []
 
   function setF(key, val) { setForm(f => ({ ...f, [key]: val })) }
 
@@ -103,25 +172,38 @@ export default function Matches() {
     const official = form.match_type === 'official'
     // En kaptajn opretter kun holdkampe for sit eget hold
     const clubId = official && auth?.level === 'captain' ? auth.club.id : form.club_id
-    if (official && !canCreateOfficial) { showToast('Kun kaptajner og admin kan oprette holdkampe'); return }
+    if (official && !canRecord) { showToast('Kun kaptajner og admin kan oprette holdkampe'); return }
     if (official && !clubId) { showToast('Vælg et hold'); return }
-    const { data: newMatch, error } = await supabase.from('matches').insert({
+    const { data: newMatch, error: saveError } = await supabase.from('matches').insert({
       title: form.title, match_date: form.match_date, location: form.location,
       match_type: form.match_type, opponent: form.opponent, voting_open: false,
       club_id: clubId || null,
     }).select().single()
-    if (error) { showToast('Fejl — prøv igen'); return }
+    if (saveError) { showToast('Fejl — prøv igen'); return }
     // Holdkampe: holdets spillere står som "mangler svar". Ranglistekampe: man melder sig selv til
-    const squad = official
-      ? players.filter(p => clubPlayers.some(cp => String(cp.club_id) === String(clubId) && cp.player_id === p.id))
-      : []
+    const squad = official ? data.players.filter(p => onTeam(clubId, p.id)) : []
     if (squad.length) {
       await supabase.from('match_lineup').insert(
         squad.map(p => ({ match_id: newMatch.id, player_id: p.id, status: 'pending' }))
       )
     }
     showToast('Kamp tilføjet!')
-    setShowModal(false); setForm(EMPTY_FORM); load()
+    setShowModal(false); setForm(EMPTY_FORM); setChosenTab(null); setFilters(NO_FILTERS); refresh()
+  }
+
+  function openResult(item) {
+    const m = item.match
+    const pair = won => {
+      const ids = item.results.filter(r => r.won === won).map(r => r.player_id)
+      return [ids[0] || null, ids[1] || null]
+    }
+    setSelectedMatch(m); setModalMode('result'); setWinPair(pair(true)); setLosePair(pair(false))
+    setForm({
+      ...EMPTY_FORM, match_type: m.match_type,
+      set1_us: m.set1_us ?? '', set1_them: m.set1_them ?? '', set2_us: m.set2_us ?? '',
+      set2_them: m.set2_them ?? '', set3_us: m.set3_us ?? '', set3_them: m.set3_them ?? '',
+    })
+    setShowModal(true)
   }
 
   async function saveResult() {
@@ -129,12 +211,13 @@ export default function Matches() {
     const preview = computePreview(form)
     if (!preview) { showToast('Udfyld mindst 2 sæt'); return }
     if (winPair.some(x => !x) || losePair.some(x => !x)) { showToast('Vælg alle 4 spillere'); return }
-    await supabase.from('matches').update({
+    const updated = await supabase.from('matches').update({
       set1_us: form.set1_us || null, set1_them: form.set1_them || null,
       set2_us: form.set2_us || null, set2_them: form.set2_them || null,
       set3_us: form.set3_us || null, set3_them: form.set3_them || null,
       score_us: String(preview.setsUs), score_them: String(preview.setsThem),
     }).eq('id', selectedMatch.id)
+    if (updated.error) { showToast('Kunne ikke gemme — prøv igen'); return }
     const matchPlayers = [
       { match_id: selectedMatch.id, player_id: winPair[0], partner_id: winPair[1], won: true },
       { match_id: selectedMatch.id, player_id: winPair[1], partner_id: winPair[0], won: true },
@@ -142,53 +225,46 @@ export default function Matches() {
       { match_id: selectedMatch.id, player_id: losePair[1], partner_id: losePair[0], won: false },
     ]
     await supabase.from('match_players').delete().eq('match_id', selectedMatch.id)
-    await supabase.from('match_players').insert(matchPlayers)
+    const inserted = await supabase.from('match_players').insert(matchPlayers)
+    if (inserted.error) { showToast('Kunne ikke gemme spillerne — prøv igen'); return }
     await supabase.rpc('calculate_match_points', { p_match_id: selectedMatch.id })
     showToast('Resultat gemt og point beregnet!')
     setShowModal(false); setSelectedMatch(null)
-    setForm(EMPTY_FORM); setWinPair([null, null]); setLosePair([null, null]); load()
+    setForm(EMPTY_FORM); setWinPair([null, null]); setLosePair([null, null]); refresh()
   }
 
-  async function toggleVoting(match) {
-    await supabase.from('matches').update({ voting_open: !match.voting_open }).eq('id', match.id)
-    showToast(match.voting_open ? 'Afstemning lukket' : 'Afstemning åbnet!')
-    load()
-  }
-
-  const answer = async (m, status) => {
+  const answer = async (item, status) => {
     if (!me) { showToast('Vælg dit navn under "Hvem er du?" først'); return }
-    const mine = (lineups[m.id] || []).find(l => l.player_id === me)
+    const matchId = item.match.id || await createFromFixture(item.fixture, item.match.club_id)
+    if (!matchId) { showToast('Kunne ikke gemme — prøv igen'); return }
+    const mine = (lineups[matchId] || []).find(l => l.player_id === me)
     const next = mine?.status === status ? 'pending' : status
-    const { error } = await supabase.from('match_lineup')
-      .upsert({ match_id: m.id, player_id: me, status: next }, { onConflict: 'match_id,player_id' })
-    if (error) { showToast('Kunne ikke gemme — prøv igen'); return }
+    const { error: saveError } = await supabase.from('match_lineup')
+      .upsert({ match_id: matchId, player_id: me, status: next }, { onConflict: 'match_id,player_id' })
+    if (saveError) { showToast('Kunne ikke gemme — prøv igen'); return }
     showToast(next === 'confirmed' ? 'Du er meldt til' : next === 'declined' ? 'Du er meldt fra' : 'Dit svar er fjernet')
-    load()
+    refresh()
   }
-
-  const namesWith = (m, status) => (lineups[m.id] || [])
-    .filter(l => l.status === status).map(l => playerById[l.player_id]?.name).filter(Boolean)
 
   // Færdigt opslag til fx Facebook-gruppen
-  const shareMatch = (m) => {
-    const official = m.match_type === 'official'
-    const club = clubs.find(c => c.id === m.club_id)
+  const shareMatch = (item) => {
+    const m = item.match
     const date = new Date(`${m.match_date}T12:00:00`).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' })
-    const yes = namesWith(m, 'confirmed')
-    const no = namesWith(m, 'declined')
-    const missing = namesWith(m, 'pending')
+    const yes = names(item.yes)
+    const no = names(item.no)
+    const missing = names(waitingFor(item))
     const lines = [
-      official
-        ? `🎾 Holdkamp: ${club?.name || 'Padelpagten'}${m.opponent ? ` mod ${m.opponent}` : ''}`
+      item.official
+        ? `🎾 Holdkamp: ${clubName(m.club_id) || 'Padelpagten'}${m.opponent ? ` mod ${m.opponent}` : ''}`
         : `🎾 Intern ranglistekamp: ${m.title}`,
       [date.charAt(0).toUpperCase() + date.slice(1), m.location].filter(Boolean).join(' · '),
       '',
-      `✅ ${official ? 'Kan spille' : 'Tilmeldt'} (${yes.length}): ${yes.join(', ') || 'ingen endnu'}`,
+      `✅ ${item.official ? 'Kan spille' : 'Tilmeldt'} (${yes.length}): ${yes.join(', ') || 'ingen endnu'}`,
     ]
     if (no.length) lines.push(`❌ Kan ikke: ${no.join(', ')}`)
-    if (official && missing.length) lines.push(`❓ Mangler svar: ${missing.join(', ')}`)
+    if (missing.length) lines.push(`❓ Mangler svar: ${missing.join(', ')}`)
     lines.push('', 'Meld til eller fra her:',
-      official && m.club_id ? `${APP_URL}#/hold?hold=${m.club_id}` : `${APP_URL}#/kampe?kamp=${m.id}`)
+      item.official && m.club_id ? `${APP_URL}#/hold?hold=${m.club_id}` : `${APP_URL}#/kampe?kamp=${m.id}`)
     const text = lines.join('\n')
     // Kopiér altid: Facebook tager ikke altid teksten med fra del-menuen
     navigator.clipboard.writeText(text).catch(() => {})
@@ -196,141 +272,132 @@ export default function Matches() {
     showToast('Opslaget er kopieret — sæt det ind i gruppen')
   }
 
-  const copyRankingMessage = () => {
-    const lines = ['Ranglisten er opdateret!', '', 'Se den nye rangliste i appen:', `${APP_URL}#/rangliste`]
-    navigator.clipboard.writeText(lines.join('\n'))
-    showToast('Besked kopieret!')
-  }
-
-  const preview = modalMode === 'result' ? computePreview(form) : null
-  const today = todayISO()
-  const isUpcoming = m => !m.score_us && m.match_date >= today
-  const upcoming = matches.filter(isUpcoming).sort((a, b) => a.match_date.localeCompare(b.match_date))
-  const earlier = matches.filter(m => !isUpcoming(m))
-  const locked = form.match_type === 'official' && !canCreateOfficial
-
-  const PlayerSelect = ({ value, onChange, exclude = [], label }) => (
-    <select value={value || ''} onChange={e => onChange(e.target.value || null)}
-      aria-label={label || 'Vælg spiller'}
-      style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(212,175,55,.3)', fontSize: 16 }}>
-      <option value="">Vælg spiller</option>
-      {players.filter(p => !exclude.includes(p.id)).map(p => (
-        <option key={p.id} value={p.id}>{p.name}</option>
-      ))}
-    </select>
-  )
-
-  const MatchCard = ({ m }) => {
-    const { day, mon } = formatDate(m.match_date)
-    const hasResult = m.score_us
-    const lu = lineups[m.id] || []
-    const confirmed = lu.filter(l => l.status === 'confirmed').map(l => players.find(p => p.id === l.player_id)).filter(Boolean)
-    const declined = lu.filter(l => l.status === 'declined').map(l => players.find(p => p.id === l.player_id)).filter(Boolean)
-    const pending = lu.filter(l => l.status === 'pending').map(l => players.find(p => p.id === l.player_id)).filter(Boolean)
-    const sets = [m.set1_us != null ? `${m.set1_us}-${m.set1_them}` : null, m.set2_us != null ? `${m.set2_us}-${m.set2_them}` : null, m.set3_us != null ? `${m.set3_us}-${m.set3_them}` : null].filter(Boolean)
-    const enoughPlayers = confirmed.length >= MIN_PLAYERS
-
-    const signup = m.match_type !== 'official' && isUpcoming(m)
-    const mine = lu.find(l => l.player_id === me)?.status
-    const focused = String(m.id) === focusId
+  // En almindelig funktion frem for en komponent, så kortene ikke bygges forfra ved hvert tryk
+  const card = item => {
+    const m = item.match
+    const winners = names(item.results.filter(r => r.won).map(r => r.player_id))
+    const losers = names(item.results.filter(r => !r.won).map(r => r.player_id))
+    const hasResult = Boolean(m.score_us)
+    const mine = item.yes.includes(me) ? 'confirmed' : item.no.includes(me) ? 'declined' : null
+    const waiting = names(waitingFor(item))
+    const meta = [
+      new Date(`${m.match_date}T12:00:00`).toLocaleDateString('da-DK', { weekday: 'long' }),
+      item.official && clubName(m.club_id),
+      m.opponent && `mod ${m.opponent}`,
+      m.location,
+    ].filter(Boolean).join(' · ')
 
     return (
-      <div id={`kamp-${m.id}`} style={{ background: 'var(--color-background-primary)', border: focused ? '2px solid #d4af37' : `0.5px solid ${enoughPlayers ? 'rgba(212,175,55,.6)' : 'var(--color-border-tertiary)'}`, borderRadius: 12, marginBottom: 10, overflow: 'hidden' }}>
-        {/* Top row */}
-        <div style={{ padding: '14px 14px 10px', display: 'flex', gap: 12, alignItems: 'center' }}>
-          <div style={{ background: '#2a2415', borderRadius: 8, padding: '8px 10px', textAlign: 'center', minWidth: 44, flexShrink: 0 }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', lineHeight: 1 }}>{day}</div>
-            <div style={{ fontSize: 9, color: '#b5ad95', fontWeight: 600, letterSpacing: '.5px' }}>{mon}</div>
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 2 }}>
+      <div key={item.key} id={`kamp-${item.key}`} className={`card match-card${item.key === focusId ? ' focused' : ''}`}>
+        <div className="signup-top">
+          <DateBox iso={m.match_date} />
+          <div className="fixture-body">
+            <div className="opponent">
               {m.title}
-              {hasResult && <span style={{ color: '#d4af37', fontSize: 12, marginLeft: 6 }}>{m.score_us}–{m.score_them}</span>}
-              <span className={`match-type-pill ${m.match_type === 'official' ? 'pill-official' : 'pill-training'}`}>{m.match_type === 'official' ? 'Holdkamp' : 'Rangliste'}</span>
+              <span className={`match-type-pill ${item.official ? 'pill-official' : 'pill-training'}`}>{item.official ? 'Holdkamp' : 'Rangliste'}</span>
             </div>
-            {sets.length > 0 && <div style={{ fontSize: 11, color: '#d4af37', fontWeight: 500, marginBottom: 2 }}>{sets.join(' / ')}</div>}
-            <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-              {m.location && `${m.location} · `}{m.opponent && `mod ${m.opponent} · `}
-              {new Date(m.match_date).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' })}
-            </div>
+            <div className="meta">{meta}</div>
           </div>
-          {!hasResult && (
-            <button className="match-cal-btn" onClick={() => { downloadICS(m); showToast('Tilføjet til kalender!') }} aria-label="Tilføj til kalender">📅</button>
+          {item.open && (
+            <button type="button" className="match-cal-btn" aria-label="Tilføj til kalender"
+              onClick={() => { downloadICS(m); showToast('Tilføjet til kalender!') }}>📅</button>
           )}
         </div>
 
-        {/* Spiller-status badges — kun officielle kampe */}
-        {m.match_type === 'official' && <div style={{ padding: '0 14px 10px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div style={{ fontSize: 11, color: '#d4af37', fontWeight: 600 }}>✓ {confirmed.length}</div>
-          {confirmed.map(p => (
-            <div key={p.id} title={p.name} style={{ width: 28, height: 28, borderRadius: '50%', background: p.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#fff', border: '2px solid rgba(212,175,55,.6)' }}>{p.initials}</div>
-          ))}
-          {declined.length > 0 && <>
-            <div style={{ width: 1, height: 20, background: 'var(--color-border-tertiary)' }} />
-            <div style={{ fontSize: 11, color: '#e24b4a', fontWeight: 600 }}>✗ {declined.length}</div>
-            {declined.map(p => (
-              <div key={p.id} title={p.name} style={{ width: 28, height: 28, borderRadius: '50%', background: p.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#fff', opacity: 0.5, border: '2px solid rgba(226,75,74,.55)' }}>{p.initials}</div>
-            ))}
-          </>}
-          {pending.length > 0 && <>
-            <div style={{ width: 1, height: 20, background: 'var(--color-border-tertiary)' }} />
-            <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', fontWeight: 600 }}>? {pending.length}</div>
-          </>}
-        </div>}
+        {hasResult && (
+          <div className="match-result">
+            {winners.length > 0 ? <>
+              <div><b>Vindere:</b> {winners.join(' og ')}</div>
+              <div className="muted">Tabere: {losers.join(' og ') || 'ukendt'}</div>
+              <div><b>{setScores(m).join(' · ') || `${m.score_us}–${m.score_them}`}</b></div>
+            </> : (
+              <div><b>Resultat:</b> {m.score_us}–{m.score_them}</div>
+            )}
+          </div>
+        )}
 
-        {/* Tilmelding til ranglistekampe */}
-        {signup && <div style={{ padding: '0 14px 12px' }}>
-          <div className="rsvp" style={{ marginTop: 0 }}>
+        {item.open && <>
+          <div className="rsvp">
             <button type="button" className={mine === 'confirmed' ? 'yes' : ''} aria-pressed={mine === 'confirmed'}
-              onClick={() => answer(m, 'confirmed')}>✓ Jeg kommer</button>
+              onClick={() => answer(item, 'confirmed')}>{item.official ? '✓ Jeg kan' : '✓ Jeg kommer'}</button>
             <button type="button" className={mine === 'declined' ? 'no' : ''} aria-pressed={mine === 'declined'}
-              onClick={() => answer(m, 'declined')}>✕ Jeg kan ikke</button>
+              onClick={() => answer(item, 'declined')}>✕ Jeg kan ikke</button>
           </div>
           <div className="who-list">
-            <div><b>Tilmeldt ({confirmed.length}):</b> {confirmed.map(p => p.name).join(', ') || 'ingen endnu'}</div>
-            {declined.length > 0 && <div><b>Kan ikke ({declined.length}):</b> {declined.map(p => p.name).join(', ')}</div>}
+            <div><b>{item.official ? 'Kan spille' : 'Tilmeldt'} ({item.yes.length}):</b> {names(item.yes).join(', ') || 'ingen endnu'}</div>
+            {item.no.length > 0 && <div><b>Kan ikke ({item.no.length}):</b> {names(item.no).join(', ')}</div>}
+            {waiting.length > 0 && <div><b>Mangler at svare ({waiting.length}):</b> {waiting.join(', ')}</div>}
           </div>
-        </div>}
+        </>}
 
-        {/* Action buttons */}
-        <div style={{ padding: '0 14px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {m.match_type === 'official' && (
-            <Link to={`/udtagelse?kamp=${m.id}`}
-              style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', color: 'var(--color-text-secondary)', textDecoration: 'none' }}>
-              Holdudtagelse
-            </Link>
+        {!item.open && !hasResult && (
+          <div className="match-result muted">
+            Intet resultat registreret{item.yes.length > 0 && ` · tilmeldt: ${names(item.yes).join(', ')}`}
+          </div>
+        )}
+
+        <div className="match-actions">
+          {item.open && item.official && m.id && <Link to={`/udtagelse?kamp=${m.id}`} className="btn-line">Holdudtagelse</Link>}
+          {canRecord && m.id && (
+            <button type="button" className="btn-line" onClick={() => openResult(item)}>{hasResult ? '✓ Ret resultat' : '+ Resultat'}</button>
           )}
-          {canCreateOfficial && <button onClick={() => { setSelectedMatch(m); setModalMode('result'); setForm({ ...EMPTY_FORM, match_type: m.match_type, set1_us: m.set1_us??'', set1_them: m.set1_them??'', set2_us: m.set2_us??'', set2_them: m.set2_them??'', set3_us: m.set3_us??'', set3_them: m.set3_them??'' }); setShowModal(true) }}
-            style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: hasResult ? 'rgba(212,175,55,.16)' : 'none', color: hasResult ? '#d4af37' : 'var(--color-text-secondary)', cursor: 'pointer' }}>
-            {hasResult ? '✓ Resultat' : '+ Resultat'}
-          </button>}
-          <button onClick={() => shareMatch(m)}
-            style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
-            📣 Del til Facebook
-          </button>
+          {item.open && m.id && <button type="button" className="btn-line" onClick={() => shareMatch(item)}>📣 Del til Facebook</button>}
         </div>
-
       </div>
     )
   }
 
+  const nothing = filtering ? 'Ingen kampe matcher filtrene.' : null
+  const locked = form.match_type === 'official' && !canRecord
+  const preview = modalMode === 'result' ? computePreview(form) : null
+
   return (
     <>
       <div className="page-header">
-        <span className="page-title">Kampprogram</span>
-        <button className="btn-primary" style={{ width: 'auto', padding: '7px 14px', fontSize: 13 }}
+        <h1 className="title h">Kampe</h1>
+        <button type="button" className="btn-primary" style={{ width: 'auto', padding: '9px 16px', fontSize: 13 }}
           onClick={() => { setModalMode('add'); setForm(EMPTY_FORM); setShowModal(true) }}>
           + Tilføj kamp
         </button>
       </div>
 
-      <MeSelect data={{ players }} me={me} onChange={setMe} />
+      <div className="match-tools">
+        <Pills label="Vælg visning" value={tab} onChange={setChosenTab}
+          options={[{ value: 'kampe', label: 'Kampe' }, { value: 'arkiv', label: 'Arkiv' }]} />
+        <Pills label="Vælg type" value={filters.type} onChange={v => setFilter('type', v)} options={TYPES} />
+        <div className="match-selects">
+          <select aria-label="Filtrér på hold" value={filters.team} onChange={e => setFilter('team', e.target.value)}>
+            <option value="">Alle hold</option>
+            {clubs.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+          </select>
+          <select aria-label="Filtrér på spiller" value={filters.player} onChange={e => setFilter('player', e.target.value)}>
+            <option value="">Alle spillere</option>
+            {data.players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        {filtering && <button type="button" className="btn-line" style={{ alignSelf: 'flex-start' }} onClick={() => setFilters(NO_FILTERS)}>Nulstil filtre</button>}
+      </div>
 
-      {upcoming.length > 0 && <h2 className="section-title h" style={{ marginTop: 8 }}>Kommende</h2>}
-      {upcoming.map(m => <MatchCard key={m.id} m={m} />)}
-      {earlier.length > 0 && <h2 className="section-title h">Tidligere</h2>}
-      {earlier.map(m => <MatchCard key={m.id} m={m} />)}
-      {matches.length === 0 && <div className="empty"><div className="empty-icon">📅</div><div className="empty-text">Tilføj den første kamp!</div></div>}
+      {tab === 'kampe' ? <>
+        <MeSelect data={data} me={me} onChange={setMe} />
+        <h2 className="section-title h gold" style={{ marginTop: 8 }}>Åbne kampe</h2>
+        {openMatches.length === 0 && <p className="muted">{nothing || 'Ingen åbne kampe lige nu.'}</p>}
+        {openMatches.map(card)}
+        {thisWeek.length > 0 && <>
+          <h2 className="section-title h gold">Spillet i denne uge</h2>
+          {thisWeek.map(card)}
+        </>}
+      </> : <>
+        {archive.length === 0 && (
+          <p className="muted">{nothing || 'Arkivet er tomt. Spillede kampe flyttes hertil, når en ny uge starter.'}</p>
+        )}
+        {months.map(month => (
+          <section key={month}>
+            <h2 className="section-title h gold" style={{ marginTop: 14 }}>{month}</h2>
+            {archive.filter(i => monthName(i.match.match_date) === month).map(card)}
+          </section>
+        ))}
+      </>}
 
       {showModal && (
         <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && setShowModal(false)}>
@@ -394,15 +461,15 @@ export default function Matches() {
               <div style={{ background: 'rgba(212,175,55,.16)', borderRadius: 10, padding: '12px 14px', marginBottom: 12 }}>
                 <div style={{ fontSize: 11, fontWeight: 600, color: '#d4af37', letterSpacing: '.5px', textTransform: 'uppercase', marginBottom: 10 }}>Vinderpar</div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <PlayerSelect label="Vinderpar spiller 1" value={winPair[0]} onChange={v => setWinPair([v, winPair[1]])} exclude={[winPair[1], losePair[0], losePair[1]].filter(Boolean)} />
-                  <PlayerSelect label="Vinderpar spiller 2" value={winPair[1]} onChange={v => setWinPair([winPair[0], v])} exclude={[winPair[0], losePair[0], losePair[1]].filter(Boolean)} />
+                  <PlayerSelect players={data.players} label="Vinderpar spiller 1" value={winPair[0]} onChange={v => setWinPair([v, winPair[1]])} exclude={[winPair[1], losePair[0], losePair[1]]} />
+                  <PlayerSelect players={data.players} label="Vinderpar spiller 2" value={winPair[1]} onChange={v => setWinPair([winPair[0], v])} exclude={[winPair[0], losePair[0], losePair[1]]} />
                 </div>
               </div>
               <div style={{ background: 'rgba(226,75,74,.18)', borderRadius: 10, padding: '12px 14px', marginBottom: 16 }}>
                 <div style={{ fontSize: 11, fontWeight: 600, color: '#ff9a99', letterSpacing: '.5px', textTransform: 'uppercase', marginBottom: 10 }}>Taberpar</div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <PlayerSelect label="Taberpar spiller 1" value={losePair[0]} onChange={v => setLosePair([v, losePair[1]])} exclude={[winPair[0], winPair[1], losePair[1]].filter(Boolean)} />
-                  <PlayerSelect label="Taberpar spiller 2" value={losePair[1]} onChange={v => setLosePair([losePair[0], v])} exclude={[winPair[0], winPair[1], losePair[0]].filter(Boolean)} />
+                  <PlayerSelect players={data.players} label="Taberpar spiller 1" value={losePair[0]} onChange={v => setLosePair([v, losePair[1]])} exclude={[winPair[0], winPair[1], losePair[1]]} />
+                  <PlayerSelect players={data.players} label="Taberpar spiller 2" value={losePair[1]} onChange={v => setLosePair([losePair[0], v])} exclude={[winPair[0], winPair[1], losePair[0]]} />
                 </div>
               </div>
               <button className="btn-primary" onClick={saveResult}>Gem resultat og beregn point</button>

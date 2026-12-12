@@ -5,14 +5,14 @@ import { useData } from '../lib/data'
 import ClipList, { MeSelect, useMe } from './ClipList'
 import { AppContext } from '../App'
 import {
-  computeRanking, longDate, percent, quarterOf, ratingProfile, seasonOf, shortDate,
+  computeRanking, isAttending, longDate, percent, playerMatches, quarterOf, ratingProfile, seasonOf, shortDate,
   sideCode, SIDE_NAMES, socialStats, todayISO, trophiesFor,
 } from '../lib/helpers'
 import { Pills, Loading, TrophyIcon } from './ui'
 
 const TABS = [
+  { value: 'intern', label: 'Kampresultater' },
   { value: 'lunar', label: 'Lunar Ligaen' },
-  { value: 'intern', label: 'Interne holdkampe' },
   { value: 'social', label: 'Socialt' },
 ]
 
@@ -37,23 +37,26 @@ function lunarStats(rankedin) {
   }
 }
 
+const RESULTS_SHOWN = 6
+
 function internalStats(data, player, points) {
-  const matchById = Object.fromEntries(data.matches.map(m => [m.id, m]))
-  // Samme regel som statistiksiden: kun officielle holdkampe
-  const played = data.matchPlayers
-    .filter(mp => mp.player_id === player.id && matchById[mp.match_id]?.match_type === 'official')
-    .map(mp => ({ ...mp, match: matchById[mp.match_id] }))
-    .sort((a, b) => b.match.match_date.localeCompare(a.match.match_date))
+  const played = playerMatches(data, player.id)
   const won = played.filter(m => m.won).length
   return {
     tiles: [[played.length, 'Kampe'], [won, 'Sejre'], [percent(won, played.length), 'Sejrsprocent'], [points, 'Point i kvartalet']],
-    rows: played.slice(0, 6).map(m => ({
-      key: m.match_id,
-      what: `${shortDate(m.match.match_date)} · ${m.match.title}${m.partner_id && data.playerById[m.partner_id] ? ` · med ${data.playerById[m.partner_id].name}` : ''}`,
-      result: m.won ? 'Vundet' : 'Tabt',
+    rows: played.map(m => ({
+      key: m.match.id,
+      what: [
+        shortDate(m.match.match_date),
+        m.match.match_type === 'official' ? 'Holdkamp' : 'Ranglistekamp',
+        m.match.title,
+        m.partner && `med ${m.partner}`,
+        m.opponents.length > 0 && `mod ${m.opponents.join(' og ')}`,
+      ].filter(Boolean).join(' · '),
+      result: `${m.won ? 'Vundet' : 'Tabt'} ${m.sets.join(' ')}`.trim(),
     })),
-    empty: 'Ingen holdkampe registreret endnu.',
-    source: 'Fra resultater indtastet i appen. Interne ranglistekampe tæller kun med på ranglisten.',
+    empty: 'Ingen kampresultater registreret endnu.',
+    source: 'Holdkampe og ranglistekampe med resultat i appen. Siden Statistik tæller kun holdkampe.',
   }
 }
 
@@ -64,7 +67,7 @@ function socialSummary(data, player) {
   return {
     tiles: [[`${mine.attended} af ${events.length}`, 'Mødt op'], [percent(mine.attended, events.length), 'Fremmøde'], [mine.wins, 'Sejre'], [mine.podiums, 'Podiepladser']],
     rows: events
-      .map(e => ({ e, a: data.attendance.find(a => a.event_id === e.id && a.player_id === player.id) }))
+      .map(e => ({ e, a: data.attendance.find(a => a.event_id === e.id && a.player_id === player.id && isAttending(a)) }))
       .filter(x => x.a)
       .map(({ e, a }) => ({ key: e.id, what: `${e.title} · ${longDate(e.event_date)}`, result: a.placing ? `Nr. ${a.placing}` : 'Deltog' })),
     empty: 'Ingen arrangementer i denne sæson endnu.',
@@ -100,7 +103,8 @@ export default function PlayerPage() {
   const { id } = useParams()
   const { data, error, reload } = useData()
   const { clubs } = useContext(AppContext)
-  const [tab, setTab] = useState('lunar')
+  const [chosenTab, setTab] = useState(null) // null = vælg automatisk
+  const [showAll, setShowAll] = useState(false)
   const [me, setMe] = useMe(data)
   if (!data) return <Loading error={error} />
 
@@ -116,6 +120,8 @@ export default function PlayerPage() {
     .filter(Boolean)
   const points = computeRanking(data, quarterOf(todayISO()).key).find(r => r.player_id === player.id)?.points || 0
   const trophies = trophiesFor(data, player.id)
+  // Kampresultaterne vises først, når spilleren har nogen
+  const tab = chosenTab || (data.matchPlayers.some(mp => mp.player_id === player.id) ? 'intern' : 'lunar')
   const stats = tab === 'lunar' ? lunarStats(rankedin)
     : tab === 'intern' ? internalStats(data, player, points)
     : socialSummary(data, player)
@@ -198,8 +204,13 @@ export default function PlayerPage() {
       <div className="card rows">
         {stats.rows.length === 0
           ? <div className="row muted">{stats.empty}</div>
-          : stats.rows.map(r => <div key={r.key} className="row"><span>{r.what}</span><b>{r.result}</b></div>)}
+          : (showAll ? stats.rows : stats.rows.slice(0, RESULTS_SHOWN)).map(r => <div key={r.key} className="row"><span>{r.what}</span><b>{r.result}</b></div>)}
       </div>
+      {stats.rows.length > RESULTS_SHOWN && (
+        <button type="button" className="btn-line" style={{ marginTop: 10 }} onClick={() => setShowAll(v => !v)}>
+          {showAll ? 'Vis færre' : `Vis alle (${stats.rows.length})`}
+        </button>
+      )}
       <p className="muted small" style={{ marginTop: 8 }}>{stats.source}</p>
 
       {tab === 'intern' && partners.length > 0 && (

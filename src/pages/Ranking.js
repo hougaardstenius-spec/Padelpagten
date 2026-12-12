@@ -5,7 +5,7 @@ import { useData } from '../lib/data'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
 import { APP_URL, computeRanking, quarterOf, quartersWithMatches, todayISO } from '../lib/helpers'
-import { Pills, TeamPills, Loading } from '../components/ui'
+import { Pills, TeamPills, Loading, InternalClimber } from '../components/ui'
 
 const AWARD_CATS = [
   { value: 'spiller', label: '⭐ Dagens spiller' },
@@ -70,6 +70,8 @@ export default function Ranking() {
         )}
         {tab === 'awards' && <Pills label="Vælg kategori" value={award} onChange={setAward} options={AWARD_CATS} />}
       </div>
+
+      {tab === 'points' && isCurrent && <InternalClimber data={data} visible={visible} style={{ marginBottom: 14 }} />}
 
       {tab === 'points' && (rows.length === 0 ? (
         <p className="muted">Ingen kampe spillet i dette kvartal endnu. Indtast resultater under <Link to="/kampe">Kampe</Link>.</p>

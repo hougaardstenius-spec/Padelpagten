@@ -177,7 +177,102 @@ export const quartersWithMatches = (data) => {
   return Object.values(quarters).sort((a, b) => b.key.localeCompare(a.key))
 }
 
+// ── Uger (mandag–søndag) ──
+export const weekStart = (iso) => {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
+}
+
+// Ugenummeret efter dansk (ISO) regel: ugen hører til det år, torsdagen ligger i
+export const isoWeek = (iso) => {
+  const thursday = new Date(`${weekStart(iso)}T12:00:00Z`)
+  thursday.setUTCDate(thursday.getUTCDate() + 3)
+  const january1 = Date.UTC(thursday.getUTCFullYear(), 0, 1, 12)
+  return 1 + Math.floor((thursday.getTime() - january1) / (7 * 86400000))
+}
+
+// Placering i ranglisten, hvor spillere med samme tal deler pladsen
+const placeIn = (rows, row) => 1 + rows.filter(x =>
+  x.points > row.points ||
+  (x.points === row.points && (x.wins > row.wins || (x.wins === row.wins && x.losses < row.losses)))
+).length
+
+// Ugens højdespringer på den interne rangliste i den seneste uge med resultater i kvartalet.
+// Har ingen rykket op (fx kvartalets første uge), vises ugens topscorer med climb = 0
+export const weeklyClimber = (data, visible = () => true) => {
+  const quarter = quarterOf(todayISO()).key
+  const withResult = new Set(data.matchPlayers.map(mp => mp.match_id))
+  const latest = data.matches
+    .filter(m => withResult.has(m.id) && m.match_date && quarterOf(m.match_date).key === quarter)
+    .map(m => m.match_date)
+    .sort()
+    .pop()
+  if (!latest) return null
+
+  const monday = weekStart(latest)
+  const rankingWhere = keep => computeRanking({ ...data, matches: data.matches.filter(keep) }, quarter)
+    .filter(r => visible(r.player_id) && data.playerById[r.player_id])
+  const now = rankingWhere(() => true) // samme tal som ranglisten viser
+  const before = rankingWhere(m => m.match_date < monday)
+
+  const best = now
+    .map(row => {
+      const previous = before.find(r => r.player_id === row.player_id)
+      const position = placeIn(now, row)
+      // Ny på listen tæller som at komme fra pladsen lige efter den sidste
+      const from = previous ? placeIn(before, previous) : before.length + 1
+      return {
+        player_id: row.player_id,
+        position,
+        gained: row.points - (previous?.points || 0),
+        climb: before.length ? Math.max(0, from - position) : 0,
+      }
+    })
+    .filter(r => r.gained > 0)
+    .sort((a, b) => b.climb - a.climb || b.gained - a.gained || a.position - b.position)[0]
+  return best ? { ...best, week: isoWeek(latest) } : null
+}
+
+// ── Kampresultater ──
+// Sættene gemmes som os–dem. Her vendes de, så de ses fra vinderne (won) eller taberne
+export const setScores = (match, won = true) => {
+  const sets = [1, 2, 3]
+    .map(n => [match[`set${n}_us`], match[`set${n}_them`]])
+    .filter(([u, t]) => u != null && u !== '' && t != null && t !== '')
+    .map(([u, t]) => [Number(u), Number(t)])
+    .filter(([u, t]) => u > 0 || t > 0)
+  const usWon = sets.filter(([u, t]) => u > t).length >= sets.filter(([u, t]) => t > u).length
+  return sets.map(([u, t]) => (usWon === won ? `${u}-${t}` : `${t}-${u}`))
+}
+
+// En spillers kampe i appen, nyeste først, med makker og modstandere
+export const playerMatches = (data, playerId) => {
+  const matchById = Object.fromEntries(data.matches.map(m => [m.id, m]))
+  const name = id => data.playerById[id]?.name
+  return data.matchPlayers
+    .filter(mp => mp.player_id === playerId && matchById[mp.match_id])
+    .map(mp => ({
+      match: matchById[mp.match_id],
+      won: mp.won,
+      partner: name(mp.partner_id),
+      opponents: data.matchPlayers
+        .filter(x => x.match_id === mp.match_id && x.won !== mp.won)
+        .map(x => name(x.player_id))
+        .filter(Boolean),
+      sets: setScores(matchById[mp.match_id], mp.won),
+    }))
+    .sort((a, b) => b.match.match_date.localeCompare(a.match.match_date))
+}
+
 // ── Sæson (august–juli) og sociale arrangementer ──
+// Uden status (ældre rækker) betyder rækken, at spilleren var med
+export const isAttending = row => row.status !== 'declined'
+
+// Kommende: datoen er ikke passeret, og der er ikke delt placeringer ud endnu
+export const isUpcomingEvent = (data, event) =>
+  event.event_date >= todayISO() && !data.attendance.some(a => a.event_id === event.id && a.placing)
+
 export const seasonOf = (iso) => {
   const year = Number(iso.slice(0, 4))
   const start = Number(iso.slice(5, 7)) >= 8 ? year : year - 1
@@ -185,11 +280,12 @@ export const seasonOf = (iso) => {
 }
 
 export const socialStats = (data, seasonKey) => {
-  const events = data.events.filter(e => seasonOf(e.event_date).key === seasonKey)
+  // Kun afholdte arrangementer tæller. En tilmelding til et kommende er ikke fremmøde endnu
+  const events = data.events.filter(e => seasonOf(e.event_date).key === seasonKey && !isUpcomingEvent(data, e))
   const ids = new Set(events.map(e => e.id))
   const rows = {}
   data.attendance.forEach(a => {
-    if (!ids.has(a.event_id) || !data.playerById[a.player_id]) return
+    if (!ids.has(a.event_id) || !data.playerById[a.player_id] || !isAttending(a)) return
     const row = rows[a.player_id] || (rows[a.player_id] = { player_id: a.player_id, attended: 0, wins: 0, podiums: 0 })
     row.attended++
     if (a.placing === 1) row.wins++

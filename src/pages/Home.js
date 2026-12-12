@@ -2,6 +2,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
+import { InternalClimber } from '../components/ui'
 
 export default function Home() {
   const { data } = useData()
@@ -48,12 +49,13 @@ export default function Home() {
         <Link to={`/spiller/${climber.player_id}`} className="gold-banner" style={{ marginTop: 28 }}>
           <span className="big h">▲{climber.standing_diff}</span>
           <span>
-            <span className="label">Ugens højdespringer · uge {climber.week}</span>
+            <span className="label">Ugens højdespringer, DPF · uge {climber.week}</span>
             <span className="name h">{data.playerById[climber.player_id].name}</span>
             <span className="small">Nu nr. {climber.standing} på DPF's rangliste</span>
           </span>
         </Link>
       )}
+      {data && <InternalClimber data={data} style={{ marginTop: climber ? 12 : 28 }} />}
     </div>
   )
 }
