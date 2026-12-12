@@ -81,7 +81,10 @@ export default function Tournaments() {
                   </li>
                 ))}
               </ul>
-              <a className="tourn-link" href={e.url} target="_blank" rel="noreferrer">Se turneringen på Rankedin ↗</a>
+              {/* Linket kommer fra databasen, så kun Rankedin-adresser vises */}
+              {String(e.url).startsWith('https://www.rankedin.com/') && (
+                <a className="tourn-link" href={e.url} target="_blank" rel="noreferrer">Se turneringen på Rankedin ↗</a>
+              )}
             </div>
           </article>
         ))}
