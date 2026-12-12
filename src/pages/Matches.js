@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useContext } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { downloadICS, formatDate, APP_URL } from '../lib/helpers'
+import { downloadICS, formatDate, todayISO, APP_URL } from '../lib/helpers'
+import { getAuthLevel } from '../lib/auth'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
+import { MeSelect, useMe } from '../components/ClipList'
 
 const EMPTY_FORM = {
   title: '', match_date: '', location: '', match_type: 'training', opponent: '', club_id: '',
@@ -52,7 +54,13 @@ export default function Matches() {
   const [players, setPlayers] = useState([])
   const [lineups, setLineups] = useState({}) // { match_id: [{player_id, status}] }
   const [clubPlayers, setClubPlayers] = useState([])
-  const { clubs } = useContext(AppContext)
+  const { clubs, auth, login } = useContext(AppContext)
+  const canCreateOfficial = auth?.level === 'master' || auth?.level === 'captain'
+  const [pin, setPin] = useState('')
+  const [params] = useSearchParams()
+  const focusId = params.get('kamp')
+  const playerById = Object.fromEntries(players.map(p => [p.id, p]))
+  const [me, setMe] = useMe({ playerById })
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [modalMode, setModalMode] = useState('add')
@@ -63,6 +71,11 @@ export default function Matches() {
   const { showToast, ToastEl } = useToast()
 
   useEffect(() => { load() }, [])
+
+  // Kommer man fra et delt link, rulles der hen til kampen
+  useEffect(() => {
+    if (focusId && !loading) document.getElementById(`kamp-${focusId}`)?.scrollIntoView({ block: 'center' })
+  }, [focusId, loading])
 
   async function load() {
     const [{ data: m }, { data: p }, { data: lu }, { data: cp }] = await Promise.all([
@@ -88,16 +101,21 @@ export default function Matches() {
 
   async function addMatch() {
     if (!form.title || !form.match_date) { showToast('Udfyld titel og dato'); return }
+    const official = form.match_type === 'official'
+    // En kaptajn opretter kun holdkampe for sit eget hold
+    const clubId = official && auth?.level === 'captain' ? auth.club.id : form.club_id
+    if (official && !canCreateOfficial) { showToast('Kun kaptajner og admin kan oprette holdkampe'); return }
+    if (official && !clubId) { showToast('Vælg et hold'); return }
     const { data: newMatch, error } = await supabase.from('matches').insert({
       title: form.title, match_date: form.match_date, location: form.location,
       match_type: form.match_type, opponent: form.opponent, voting_open: false,
-      club_id: form.club_id || null,
+      club_id: clubId || null,
     }).select().single()
     if (error) { showToast('Fejl — prøv igen'); return }
-    // Opret afventende svar for holdets spillere (eller alle, hvis intet hold er valgt)
-    const squad = form.club_id
-      ? players.filter(p => clubPlayers.some(cp => String(cp.club_id) === String(form.club_id) && cp.player_id === p.id))
-      : players
+    // Holdkampe: holdets spillere står som "mangler svar". Ranglistekampe: man melder sig selv til
+    const squad = official
+      ? players.filter(p => clubPlayers.some(cp => String(cp.club_id) === String(clubId) && cp.player_id === p.id))
+      : []
     if (squad.length) {
       await supabase.from('match_lineup').insert(
         squad.map(p => ({ match_id: newMatch.id, player_id: p.id, status: 'pending' }))
@@ -138,16 +156,52 @@ export default function Matches() {
     load()
   }
 
-  const copyMatchMessage = (m) => {
-    const date = new Date(m.match_date).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' })
-    const type = m.match_type === 'official' ? 'Officiel holdkamp' : 'Traningskamp'
-    const lines = [type + ' tilfojet!', '', 'Dato: ' + date]
-    if (m.location) lines.push('Sted: ' + m.location)
-    if (m.opponent) lines.push('Mod: ' + m.opponent)
-    lines.push('', 'Meld dig klar i appen:')
-    lines.push(m.club_id ? `${APP_URL}#/hold?hold=${m.club_id}` : `${APP_URL}#/udtagelse?kamp=${m.id}`)
-    navigator.clipboard.writeText(lines.join('\n'))
-    showToast('Besked kopieret!')
+  const unlock = () => {
+    const { level } = getAuthLevel(pin, clubs)
+    if (level !== 'master' && level !== 'captain') { showToast('Forkert kode'); return }
+    login(pin)
+    setPin('')
+  }
+
+  const answer = async (m, status) => {
+    if (!me) { showToast('Vælg dit navn under "Hvem er du?" først'); return }
+    const mine = (lineups[m.id] || []).find(l => l.player_id === me)
+    const next = mine?.status === status ? 'pending' : status
+    const { error } = await supabase.from('match_lineup')
+      .upsert({ match_id: m.id, player_id: me, status: next }, { onConflict: 'match_id,player_id' })
+    if (error) { showToast('Kunne ikke gemme — prøv igen'); return }
+    showToast(next === 'confirmed' ? 'Du er meldt til' : next === 'declined' ? 'Du er meldt fra' : 'Dit svar er fjernet')
+    load()
+  }
+
+  const namesWith = (m, status) => (lineups[m.id] || [])
+    .filter(l => l.status === status).map(l => playerById[l.player_id]?.name).filter(Boolean)
+
+  // Færdigt opslag til fx Facebook-gruppen
+  const shareMatch = (m) => {
+    const official = m.match_type === 'official'
+    const club = clubs.find(c => c.id === m.club_id)
+    const date = new Date(`${m.match_date}T12:00:00`).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' })
+    const yes = namesWith(m, 'confirmed')
+    const no = namesWith(m, 'declined')
+    const missing = namesWith(m, 'pending')
+    const lines = [
+      official
+        ? `🎾 Holdkamp: ${club?.name || 'Padelpagten'}${m.opponent ? ` mod ${m.opponent}` : ''}`
+        : `🎾 Intern ranglistekamp: ${m.title}`,
+      [date.charAt(0).toUpperCase() + date.slice(1), m.location].filter(Boolean).join(' · '),
+      '',
+      `✅ ${official ? 'Kan spille' : 'Tilmeldt'} (${yes.length}): ${yes.join(', ') || 'ingen endnu'}`,
+    ]
+    if (no.length) lines.push(`❌ Kan ikke: ${no.join(', ')}`)
+    if (official && missing.length) lines.push(`❓ Mangler svar: ${missing.join(', ')}`)
+    lines.push('', 'Meld til eller fra her:',
+      official && m.club_id ? `${APP_URL}#/hold?hold=${m.club_id}` : `${APP_URL}#/kampe?kamp=${m.id}`)
+    const text = lines.join('\n')
+    // Kopiér altid: Facebook tager ikke altid teksten med fra del-menuen
+    navigator.clipboard.writeText(text).catch(() => {})
+    if (navigator.share) navigator.share({ text }).catch(() => {})
+    showToast('Opslaget er kopieret — sæt det ind i gruppen')
   }
 
   const copyRankingMessage = () => {
@@ -157,7 +211,11 @@ export default function Matches() {
   }
 
   const preview = modalMode === 'result' ? computePreview(form) : null
-  const now = new Date().toISOString().split('T')[0]
+  const today = todayISO()
+  const isUpcoming = m => !m.score_us && m.match_date >= today
+  const upcoming = matches.filter(isUpcoming).sort((a, b) => a.match_date.localeCompare(b.match_date))
+  const earlier = matches.filter(m => !isUpcoming(m))
+  const locked = form.match_type === 'official' && !canCreateOfficial
 
   const PlayerSelect = ({ value, onChange, exclude = [], label }) => (
     <select value={value || ''} onChange={e => onChange(e.target.value || null)}
@@ -180,8 +238,12 @@ export default function Matches() {
     const sets = [m.set1_us != null ? `${m.set1_us}-${m.set1_them}` : null, m.set2_us != null ? `${m.set2_us}-${m.set2_them}` : null, m.set3_us != null ? `${m.set3_us}-${m.set3_them}` : null].filter(Boolean)
     const enoughPlayers = confirmed.length >= MIN_PLAYERS
 
+    const signup = m.match_type !== 'official' && isUpcoming(m)
+    const mine = lu.find(l => l.player_id === me)?.status
+    const focused = String(m.id) === focusId
+
     return (
-      <div style={{ background: 'var(--color-background-primary)', border: `0.5px solid ${enoughPlayers ? 'rgba(212,175,55,.6)' : 'var(--color-border-tertiary)'}`, borderRadius: 12, marginBottom: 10, overflow: 'hidden' }}>
+      <div id={`kamp-${m.id}`} style={{ background: 'var(--color-background-primary)', border: focused ? '2px solid #d4af37' : `0.5px solid ${enoughPlayers ? 'rgba(212,175,55,.6)' : 'var(--color-border-tertiary)'}`, borderRadius: 12, marginBottom: 10, overflow: 'hidden' }}>
         {/* Top row */}
         <div style={{ padding: '14px 14px 10px', display: 'flex', gap: 12, alignItems: 'center' }}>
           <div style={{ background: '#2a2415', borderRadius: 8, padding: '8px 10px', textAlign: 'center', minWidth: 44, flexShrink: 0 }}>
@@ -192,7 +254,7 @@ export default function Matches() {
             <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 2 }}>
               {m.title}
               {hasResult && <span style={{ color: '#d4af37', fontSize: 12, marginLeft: 6 }}>{m.score_us}–{m.score_them}</span>}
-              <span className={`match-type-pill ${m.match_type === 'official' ? 'pill-official' : 'pill-training'}`}>{m.match_type === 'official' ? 'Officiel' : 'Træning'}</span>
+              <span className={`match-type-pill ${m.match_type === 'official' ? 'pill-official' : 'pill-training'}`}>{m.match_type === 'official' ? 'Holdkamp' : 'Rangliste'}</span>
             </div>
             {sets.length > 0 && <div style={{ fontSize: 11, color: '#d4af37', fontWeight: 500, marginBottom: 2 }}>{sets.join(' / ')}</div>}
             <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
@@ -224,6 +286,20 @@ export default function Matches() {
           </>}
         </div>}
 
+        {/* Tilmelding til ranglistekampe */}
+        {signup && <div style={{ padding: '0 14px 12px' }}>
+          <div className="rsvp" style={{ marginTop: 0 }}>
+            <button type="button" className={mine === 'confirmed' ? 'yes' : ''} aria-pressed={mine === 'confirmed'}
+              onClick={() => answer(m, 'confirmed')}>✓ Jeg kommer</button>
+            <button type="button" className={mine === 'declined' ? 'no' : ''} aria-pressed={mine === 'declined'}
+              onClick={() => answer(m, 'declined')}>✕ Jeg kan ikke</button>
+          </div>
+          <div className="who-list">
+            <div><b>Tilmeldt ({confirmed.length}):</b> {confirmed.map(p => p.name).join(', ') || 'ingen endnu'}</div>
+            {declined.length > 0 && <div><b>Kan ikke ({declined.length}):</b> {declined.map(p => p.name).join(', ')}</div>}
+          </div>
+        </div>}
+
         {/* Action buttons */}
         <div style={{ padding: '0 14px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {m.match_type === 'official' && (
@@ -236,9 +312,9 @@ export default function Matches() {
             style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: hasResult ? 'rgba(212,175,55,.16)' : 'none', color: hasResult ? '#d4af37' : 'var(--color-text-secondary)', cursor: 'pointer' }}>
             {hasResult ? '✓ Resultat' : '+ Resultat'}
           </button>
-          <button onClick={() => copyMatchMessage(m)}
+          <button onClick={() => shareMatch(m)}
             style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
-            📋 Del
+            📣 Del til Facebook
           </button>
         </div>
 
@@ -256,7 +332,12 @@ export default function Matches() {
         </button>
       </div>
 
-      {matches.map(m => <MatchCard key={m.id} m={m} />)}
+      <MeSelect data={{ players }} me={me} onChange={setMe} />
+
+      {upcoming.length > 0 && <h2 className="section-title h" style={{ marginTop: 8 }}>Kommende</h2>}
+      {upcoming.map(m => <MatchCard key={m.id} m={m} />)}
+      {earlier.length > 0 && <h2 className="section-title h">Tidligere</h2>}
+      {earlier.map(m => <MatchCard key={m.id} m={m} />)}
       {matches.length === 0 && <div className="empty"><div className="empty-icon">📅</div><div className="empty-text">Tilføj den første kamp!</div></div>}
 
       {showModal && (
@@ -264,23 +345,35 @@ export default function Matches() {
           <div className="modal" style={{ paddingBottom: 32 }}>
             {modalMode === 'add' && <>
               <div className="modal-title">Tilføj kamp<button className="modal-close" onClick={() => setShowModal(false)} aria-label="Luk">✕</button></div>
-              <div className="field"><label htmlFor="match-title">Titel</label><input id="match-title" value={form.title} onChange={e => setF('title', e.target.value)} placeholder="fx Træningskamp" /></div>
-              <div className="field"><label htmlFor="match-date">Dato</label><input id="match-date" type="date" value={form.match_date} onChange={e => setF('match_date', e.target.value)} /></div>
-              <div className="field"><label htmlFor="match-location">Sted</label><input id="match-location" value={form.location} onChange={e => setF('location', e.target.value)} placeholder="fx Odense Padel Club" /></div>
               <div className="field"><label htmlFor="match-type">Type</label>
                 <select id="match-type" value={form.match_type} onChange={e => setF('match_type', e.target.value)}>
-                  <option value="training">Træningskamp</option>
-                  <option value="official">Officiel holdkamp</option>
+                  <option value="training">Intern ranglistekamp</option>
+                  <option value="official">Holdkamp (kaptajn/admin)</option>
                 </select>
               </div>
-              <div className="field"><label htmlFor="match-club">Hold</label>
-                <select id="match-club" value={form.club_id} onChange={e => setF('club_id', e.target.value)}>
-                  <option value="">Alle spillere</option>
-                  {clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-              <div className="field"><label htmlFor="match-opponent">Modstander</label><input id="match-opponent" value={form.opponent} onChange={e => setF('opponent', e.target.value)} placeholder="fx Kerteminde Padel" /></div>
-              <button className="btn-primary" onClick={addMatch}>Gem kamp</button>
+              {locked ? <>
+                <div className="field"><label htmlFor="match-pin">Kaptajn- eller admin-kode</label>
+                  <input id="match-pin" type="password" inputMode="numeric" autoComplete="off" value={pin}
+                    onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && unlock()} />
+                </div>
+                <button className="btn-primary" onClick={unlock}>Lås op</button>
+              </> : <>
+                <div className="field"><label htmlFor="match-title">Titel</label><input id="match-title" value={form.title} onChange={e => setF('title', e.target.value)} placeholder="fx Tirsdagspadel" /></div>
+                <div className="field"><label htmlFor="match-date">Dato</label><input id="match-date" type="date" value={form.match_date} onChange={e => setF('match_date', e.target.value)} /></div>
+                <div className="field"><label htmlFor="match-location">Sted og tidspunkt</label><input id="match-location" value={form.location} onChange={e => setF('location', e.target.value)} placeholder="fx Padel Yard kl. 18.00" /></div>
+                {form.match_type === 'official' && <>
+                  <div className="field"><label htmlFor="match-club">Hold</label>
+                    {auth?.level === 'captain'
+                      ? <input id="match-club" value={auth.club?.name || ''} readOnly />
+                      : <select id="match-club" value={form.club_id} onChange={e => setF('club_id', e.target.value)}>
+                          <option value="">Vælg hold</option>
+                          {clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>}
+                  </div>
+                  <div className="field"><label htmlFor="match-opponent">Modstander</label><input id="match-opponent" value={form.opponent} onChange={e => setF('opponent', e.target.value)} placeholder="fx Kerteminde Padel" /></div>
+                </>}
+                <button className="btn-primary" onClick={addMatch}>Gem kamp</button>
+              </>}
             </>}
 
             {modalMode === 'result' && <>

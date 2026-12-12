@@ -74,7 +74,7 @@ export default function Vote() {
     <>
       <div className="match-header">
         <div>
-          <div className="match-info">{activeMatch.match_type === 'official' ? 'Holdkamp' : 'Træningskamp'}</div>
+          <div className="match-info">{activeMatch.match_type === 'official' ? 'Holdkamp' : 'Ranglistekamp'}</div>
           <div className="match-score">
             {activeMatch.score_us && activeMatch.score_them
               ? `${activeMatch.score_us} – ${activeMatch.score_them}`
@@ -136,7 +136,7 @@ export default function Vote() {
     <>
       <div className="match-header">
         <div>
-          <div className="match-info">{activeMatch.match_type === 'official' ? 'Holdkamp' : 'Træningskamp'}</div>
+          <div className="match-info">{activeMatch.match_type === 'official' ? 'Holdkamp' : 'Ranglistekamp'}</div>
           <div className="match-score">
             {activeMatch.score_us && activeMatch.score_them
               ? `${activeMatch.score_us} – ${activeMatch.score_them}`

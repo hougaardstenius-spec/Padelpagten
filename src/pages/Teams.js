@@ -118,7 +118,7 @@ export default function Teams() {
     ...clubMatches.filter(m => !m.score_us && m.match_date >= todayISO()).map(m => ({
       key: String(m.id), matchId: m.id, date: m.match_date, official: m.match_type === 'official',
       title: m.opponent ? `Mod ${m.opponent}` : m.title,
-      meta: [m.match_type === 'official' ? 'Holdkamp' : 'Træning', m.location],
+      meta: [m.match_type === 'official' ? 'Holdkamp' : 'Ranglistekamp', m.location],
     })),
     ...(league?.fixtures || [])
       .filter(f => !f.played && f.date >= todayISO() && !clubMatches.some(m => m.match_date === f.date))

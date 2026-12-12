@@ -53,7 +53,7 @@ function internalStats(data, player, points) {
       result: m.won ? 'Vundet' : 'Tabt',
     })),
     empty: 'Ingen holdkampe registreret endnu.',
-    source: 'Fra resultater indtastet i appen. Træningskampe tæller kun med på ranglisten.',
+    source: 'Fra resultater indtastet i appen. Interne ranglistekampe tæller kun med på ranglisten.',
   }
 }
 

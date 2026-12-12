@@ -25,13 +25,14 @@ export const AppContext = createContext({})
 const NAV = [
   { to: '/truppen', label: 'Truppen', also: ['/spiller'] },
   { to: '/hold', label: 'Hold' },
+  { to: '/kampe', label: 'Kampe' },
   { to: '/rangliste', label: 'Rangliste' },
   { to: '/turneringer', label: 'Turneringer' },
   { to: '/klip', label: 'Klip' },
   { to: '/socialt', label: 'Socialt' },
   { to: '/udtagelse', label: 'Udtagelse' },
   { to: '/boder', label: 'Bødekassen' },
-  { to: '/mere', label: 'Mere', also: ['/kampe', '/afstemning', '/statistik', '/admin'] },
+  { to: '/mere', label: 'Mere', also: ['/afstemning', '/statistik', '/admin'] },
 ]
 
 function Nav() {

@@ -34,7 +34,7 @@ export const downloadICS = (match) => {
     `DTEND:${dateStr}T190000`,
     `SUMMARY:${match.title}`,
     `LOCATION:${match.location || ''}`,
-    `DESCRIPTION:${match.match_type === 'official' ? 'Officiel holdkamp' : 'Træningskamp'}`,
+    `DESCRIPTION:${match.match_type === 'official' ? 'Holdkamp' : 'Ranglistekamp'}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n')

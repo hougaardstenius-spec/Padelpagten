@@ -42,7 +42,7 @@ function TabBtn({ label, active, onClick }) {
 }
 
 export default function Admin() {
-  const { clubs } = useContext(AppContext)
+  const { clubs, auth: savedAuth, login, logout } = useContext(AppContext)
   const [players, setPlayers] = useState([])
   const [allPlayers, setAllPlayers] = useState([])
   const [statsMap, setStatsMap] = useState({})
@@ -53,7 +53,8 @@ export default function Admin() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [pin, setPin] = useState('')
-  const [auth, setAuth] = useState(null)
+  // Login huskes, så kaptajn/admin også kan oprette holdkampe og slette klip
+  const [auth, setAuth] = useState(savedAuth?.level === 'master' || savedAuth?.level === 'captain' ? savedAuth : null)
   const [adminTab, setAdminTab] = useState('ratings')
   const { showToast, ToastEl } = useToast()
 
@@ -89,11 +90,13 @@ export default function Admin() {
 
   const handleLogin = () => {
     if (pin === MASTER_PIN) {
+      login(pin)
       setAuth({ level: 'master', club: null })
       return
     }
     const club = clubs.find(c => c.captain_pin === pin)
     if (club) {
+      login(pin)
       setAuth({ level: 'captain', club })
       return
     }
@@ -165,7 +168,7 @@ export default function Admin() {
           {auth.level === 'master' ? '⭐ Master' : `⚽ ${auth.club?.name}`}
         </span>
       </div>
-      <button onClick={() => { setAuth(null); setPin(''); setSelected(null) }}
+      <button onClick={() => { logout(); setAuth(null); setPin(''); setSelected(null) }}
         style={{ fontSize: 12, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer' }}>Lås</button>
     </div>
   )
@@ -286,7 +289,7 @@ export default function Admin() {
                 <div style={{ fontSize: 14, fontWeight: 500 }}>{m.title}</div>
                 <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
                   <span className={`match-type-pill ${m.match_type === 'official' ? 'pill-official' : 'pill-training'}`} style={{ margin: 0 }}>
-                    {m.match_type === 'official' ? 'Officiel' : 'Træning'}
+                    {m.match_type === 'official' ? 'Holdkamp' : 'Rangliste'}
                   </span>
                   {m.score_us && <span style={{ color: '#d4af37', marginLeft: 6 }}>{m.score_us}–{m.score_them}</span>}
                 </div>
