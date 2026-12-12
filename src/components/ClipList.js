@@ -70,7 +70,7 @@ export default function ClipList({ clips, data, reload, me }) {
   const { auth } = useContext(AppContext)
   const [pending, setPending] = useState({}) // klip-id → liket, mens der gemmes
   const { showToast, ToastEl } = useToast()
-  const isAdmin = auth?.level === 'master' || auth?.level === 'captain'
+  const isAdmin = auth?.level === 'master' || auth?.level === 'captain' // kun de kan slette
 
   const toggleLike = async (clipId, liked) => {
     if (!me) { showToast('Vælg dit navn under "Hvem er du?" først'); return }
@@ -131,7 +131,7 @@ export default function ClipList({ clips, data, reload, me }) {
                   <span aria-hidden="true">{liked ? '♥' : '♡'}</span> {count}
                 </button>
                 {isWebLink(clip.url) && <button type="button" className="clip-btn" onClick={() => share(clip)}>Del</button>}
-                {(isAdmin || (me && clip.added_by === me)) && (
+                {isAdmin && (
                   <button type="button" className="clip-btn danger" onClick={() => remove(clip)}>Slet</button>
                 )}
               </div>

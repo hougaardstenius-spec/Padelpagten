@@ -29,4 +29,6 @@ jobs:
         env:
           REACT_APP_SUPABASE_URL: ${{ secrets.REACT_APP_SUPABASE_URL }}
           REACT_APP_SUPABASE_ANON_KEY: ${{ secrets.REACT_APP_SUPABASE_ANON_KEY }}
+          PADEL_SYNC_EMAIL: ${{ secrets.PADEL_SYNC_EMAIL }}
+          PADEL_SYNC_PASSWORD: ${{ secrets.PADEL_SYNC_PASSWORD }}
         run: node scripts/sync-rankedin.mjs

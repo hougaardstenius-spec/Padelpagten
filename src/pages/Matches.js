@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { downloadICS, formatDate, todayISO, APP_URL } from '../lib/helpers'
-import { getAuthLevel } from '../lib/auth'
+import { LoginForm } from '../components/Login'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
 import { MeSelect, useMe } from '../components/ClipList'
@@ -54,9 +54,8 @@ export default function Matches() {
   const [players, setPlayers] = useState([])
   const [lineups, setLineups] = useState({}) // { match_id: [{player_id, status}] }
   const [clubPlayers, setClubPlayers] = useState([])
-  const { clubs, auth, login } = useContext(AppContext)
+  const { clubs, auth } = useContext(AppContext)
   const canCreateOfficial = auth?.level === 'master' || auth?.level === 'captain'
-  const [pin, setPin] = useState('')
   const [params] = useSearchParams()
   const focusId = params.get('kamp')
   const playerById = Object.fromEntries(players.map(p => [p.id, p]))
@@ -154,13 +153,6 @@ export default function Matches() {
     await supabase.from('matches').update({ voting_open: !match.voting_open }).eq('id', match.id)
     showToast(match.voting_open ? 'Afstemning lukket' : 'Afstemning åbnet!')
     load()
-  }
-
-  const unlock = () => {
-    const { level } = getAuthLevel(pin, clubs)
-    if (level !== 'master' && level !== 'captain') { showToast('Forkert kode'); return }
-    login(pin)
-    setPin('')
   }
 
   const answer = async (m, status) => {
@@ -308,10 +300,10 @@ export default function Matches() {
               Holdudtagelse
             </Link>
           )}
-          <button onClick={() => { setSelectedMatch(m); setModalMode('result'); setForm({ ...EMPTY_FORM, match_type: m.match_type, set1_us: m.set1_us??'', set1_them: m.set1_them??'', set2_us: m.set2_us??'', set2_them: m.set2_them??'', set3_us: m.set3_us??'', set3_them: m.set3_them??'' }); setShowModal(true) }}
+          {canCreateOfficial && <button onClick={() => { setSelectedMatch(m); setModalMode('result'); setForm({ ...EMPTY_FORM, match_type: m.match_type, set1_us: m.set1_us??'', set1_them: m.set1_them??'', set2_us: m.set2_us??'', set2_them: m.set2_them??'', set3_us: m.set3_us??'', set3_them: m.set3_them??'' }); setShowModal(true) }}
             style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: hasResult ? 'rgba(212,175,55,.16)' : 'none', color: hasResult ? '#d4af37' : 'var(--color-text-secondary)', cursor: 'pointer' }}>
             {hasResult ? '✓ Resultat' : '+ Resultat'}
-          </button>
+          </button>}
           <button onClick={() => shareMatch(m)}
             style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '0.5px solid var(--color-border-secondary)', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
             📣 Del til Facebook
@@ -352,11 +344,8 @@ export default function Matches() {
                 </select>
               </div>
               {locked ? <>
-                <div className="field"><label htmlFor="match-pin">Kaptajn- eller admin-kode</label>
-                  <input id="match-pin" type="password" inputMode="numeric" autoComplete="off" value={pin}
-                    onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && unlock()} />
-                </div>
-                <button className="btn-primary" onClick={unlock}>Lås op</button>
+                <p className="muted small" style={{ marginBottom: 12 }}>Holdkampe oprettes af kaptajner og admin.</p>
+                <LoginForm />
               </> : <>
                 <div className="field"><label htmlFor="match-title">Titel</label><input id="match-title" value={form.title} onChange={e => setF('title', e.target.value)} placeholder="fx Tirsdagspadel" /></div>
                 <div className="field"><label htmlFor="match-date">Dato</label><input id="match-date" type="date" value={form.match_date} onChange={e => setF('match_date', e.target.value)} /></div>

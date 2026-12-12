@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, createContext } from 'react'
 import { HashRouter, Routes, Route, NavLink, Link, Navigate, useLocation } from 'react-router-dom'
 import { supabase } from './lib/supabase'
-import { loadAuth, saveAuth, clearAuth, getAuthLevel } from './lib/auth'
+import { fetchRoles, buildAuth } from './lib/auth'
 import Home from './pages/Home'
 import Cards from './pages/Cards'
 import PlayerPage from './components/PlayerCard'
@@ -97,7 +97,21 @@ const narrow = (page, withTeams) => (
 export default function App() {
   const [selectedClub, setSelectedClub] = useState(null) // null = alle hold
   const [clubs, setClubs] = useState([])
-  const [auth, setAuth] = useState(loadAuth())
+  const [session, setSession] = useState(null)
+  const [roles, setRoles] = useState([])
+  const auth = buildAuth(roles, clubs)
+  const userId = session?.user?.id
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!userId) { setRoles([]); return }
+    fetchRoles(userId).then(setRoles)
+  }, [userId])
 
   useEffect(() => {
     supabase.from('clubs').select('*').order('sort_order').then(({ data }) => {
@@ -105,23 +119,10 @@ export default function App() {
     })
   }, [])
 
-  const login = (pin) => {
-    const result = getAuthLevel(pin, clubs)
-    if (result.level !== 'none') {
-      saveAuth(result)
-      setAuth(result)
-      return true
-    }
-    return false
-  }
-
-  const logout = () => {
-    clearAuth()
-    setAuth(null)
-  }
+  const logout = () => supabase.auth.signOut()
 
   return (
-    <AppContext.Provider value={{ clubs, selectedClub, setSelectedClub, auth, login, logout }}>
+    <AppContext.Provider value={{ clubs, selectedClub, setSelectedClub, auth, session, logout }}>
       <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ScrollToTop />
         <div className="app">

@@ -5,6 +5,7 @@ import { avg } from '../lib/helpers'
 import { withCard } from '../lib/data'
 import { AppContext } from '../App'
 import { SocialAdmin, TrophyAdmin } from './AdminExtras'
+import { LoginForm, ChangePassword } from '../components/Login'
 
 const STAT_GROUPS = [
   { label: 'Grundslag', color: '#d4af37', stats: [{ key: 'forhånd', label: 'Forhånd' }, { key: 'baghånd', label: 'Baghånd' }] },
@@ -14,7 +15,6 @@ const STAT_GROUPS = [
   { label: 'Generelt', color: '#534ab7', stats: [{ key: 'glasspil', label: 'Spil efter glas' }, { key: 'spilforstaelse', label: 'Spilforståelse' }, { key: 'bevaegelse', label: 'Bevægelse' }, { key: 'kommunikation', label: 'Kommunikation' }] },
 ]
 const ALL_STAT_KEYS = STAT_GROUPS.flatMap(g => g.stats.map(s => s.key))
-const MASTER_PIN = '9999'
 
 function StatSlider({ id, label, value, onChange }) {
   const barColor = value >= 80 ? '#f7e6a1' : value >= 65 ? '#d4af37' : '#ffffff'
@@ -42,7 +42,8 @@ function TabBtn({ label, active, onClick }) {
 }
 
 export default function Admin() {
-  const { clubs, auth: savedAuth, login, logout } = useContext(AppContext)
+  const { clubs, auth, logout } = useContext(AppContext)
+  const isAdmin = auth?.level === 'master' || auth?.level === 'captain'
   const [players, setPlayers] = useState([])
   const [allPlayers, setAllPlayers] = useState([])
   const [statsMap, setStatsMap] = useState({})
@@ -52,14 +53,11 @@ export default function Admin() {
   const [localStats, setLocalStats] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [pin, setPin] = useState('')
-  // Login huskes, så kaptajn/admin også kan oprette holdkampe og slette klip
-  const [auth, setAuth] = useState(savedAuth?.level === 'master' || savedAuth?.level === 'captain' ? savedAuth : null)
   const [adminTab, setAdminTab] = useState('ratings')
   const { showToast, ToastEl } = useToast()
 
   useEffect(() => {
-    if (!auth) return
+    if (!isAdmin) return
     async function load() {
       const [{ data: pl }, { data: st }, { data: m }, { data: cp }] = await Promise.all([
         supabase.from('players').select('*').order('name'),
@@ -86,22 +84,7 @@ export default function Admin() {
       setLoading(false)
     }
     load()
-  }, [auth])
-
-  const handleLogin = () => {
-    if (pin === MASTER_PIN) {
-      login(pin)
-      setAuth({ level: 'master', club: null })
-      return
-    }
-    const club = clubs.find(c => c.captain_pin === pin)
-    if (club) {
-      login(pin)
-      setAuth({ level: 'captain', club })
-      return
-    }
-    showToast('Forkert PIN')
-  }
+  }, [auth?.level, auth?.club?.id])
 
   const selectPlayer = (player) => {
     setSelected(player)
@@ -135,32 +118,17 @@ export default function Admin() {
   const genScore = avg(localStats.spilforstaelse||50, localStats.bevaegelse||50, localStats.kommunikation||50)
   const overall = Math.round((offScore + defScore + genScore) / 3)
 
-  // PIN screen
-  if (!auth) return (
-    <div style={{ padding: 24 }}>
+  if (!isAdmin) return (
+    <div style={{ maxWidth: 320 }}>
       <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 6 }}>Admin</div>
-      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 20 }}>
-        Indtast PIN for at fortsætte
-      </div>
-      <div style={{ background: 'var(--color-background-primary)', border: '0.5px solid var(--color-border-tertiary)', borderRadius: 12, padding: 20, maxWidth: 280 }}>
-        <div className="field">
-          <label htmlFor="admin-pin">PIN-kode</label>
-          <input id="admin-pin" type="password" inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleLogin()}
-            placeholder="••••" maxLength={8} />
-        </div>
-        <button className="btn-primary" onClick={handleLogin}>Lås op</button>
-        <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 12, textAlign: 'center' }}>
-          Master PIN · Hold-PIN for kaptajner
-        </div>
-      </div>
-      {ToastEl}
+      <p className="muted small" style={{ marginBottom: 16 }}>Kun for kaptajner og admin.</p>
+      <LoginForm />
     </div>
   )
 
   if (loading) return <div className="loading">Henter data...</div>
 
-  const AdminHeader = () => (
+  const AdminHeader = () => (<>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
       <div>
         <span style={{ fontSize: 16, fontWeight: 500 }}>Admin</span>
@@ -168,10 +136,11 @@ export default function Admin() {
           {auth.level === 'master' ? '⭐ Master' : `⚽ ${auth.club?.name}`}
         </span>
       </div>
-      <button onClick={() => { logout(); setAuth(null); setPin(''); setSelected(null) }}
-        style={{ fontSize: 12, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer' }}>Lås</button>
+      <button onClick={() => { setSelected(null); logout() }}
+        style={{ fontSize: 12, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer' }}>Log ud</button>
     </div>
-  )
+    <ChangePassword showToast={showToast} />
+  </>)
 
   const AdminTabs = () => (
     <div style={{ display: 'flex', background: 'var(--color-background-secondary)', borderRadius: 14, padding: 3, marginBottom: 16, gap: 2, flexWrap: 'wrap' }}>
@@ -353,15 +322,6 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
   const [saving, setSaving] = useState(false)
   const [expandedClub, setExpandedClub] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
-  const [finePinOverrides, setFinePinOverrides] = useState({})
-
-  const saveFineMasterPin = async (clubId, value) => {
-    const pin = value.trim()
-    await supabase.from('clubs').update({ fine_master_pin: pin || null }).eq('id', clubId)
-    setFinePinOverrides(prev => ({ ...prev, [clubId]: pin }))
-    showToast('Bødemester-PIN gemt!')
-  }
-
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const openAdd = (clubId) => {
@@ -479,7 +439,7 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 15, fontWeight: 600 }}>{club.name}</div>
                 <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 2 }}>
-                  {clubPs.length} spillere · Kaptajn-PIN: {club.captain_pin}
+                  {clubPs.length} spillere
                 </div>
               </div>
               <div style={{ display: 'flex', gap: -4 }}>
@@ -494,14 +454,6 @@ function ClubManagement({ clubs, allPlayers, clubPlayers, setClubPlayers, setAll
             {/* Expanded spillerliste */}
             {isExpanded && (
               <div style={{ borderTop: '0.5px solid var(--color-border-tertiary)', padding: 14, background: 'var(--color-background-secondary)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, background: 'var(--color-background-primary)', borderRadius: 10, padding: '8px 12px' }}>
-                  <label htmlFor={`fine-pin-${club.id}`} style={{ fontSize: 12, color: 'var(--color-text-secondary)', flex: 1 }}>Bødemester-PIN (2-3 personer deler denne)</label>
-                  <input id={`fine-pin-${club.id}`} defaultValue={finePinOverrides[club.id] ?? club.fine_master_pin ?? ''}
-                    onBlur={e => saveFineMasterPin(club.id, e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && e.target.blur()}
-                    placeholder="fx 4321" maxLength={8}
-                    style={{ width: 90, padding: '6px 8px', borderRadius: 6, border: '1px solid rgba(212,175,55,.3)', fontSize: 13, textAlign: 'center' }} />
-                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {clubPs.map(p => (
                     <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--color-background-primary)', borderRadius: 10, padding: '8px 12px' }}>

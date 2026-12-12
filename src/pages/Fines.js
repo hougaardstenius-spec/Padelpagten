@@ -2,10 +2,10 @@ import React, { useState, useEffect, useContext } from 'react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
-import { getAuthLevel } from '../lib/auth'
+import { LoginForm, ChangePassword } from '../components/Login'
 
 export default function Fines() {
-  const { selectedClub, clubs } = useContext(AppContext)
+  const { selectedClub, clubs, auth, logout } = useContext(AppContext)
   const [players, setPlayers] = useState([])
   const [clubPlayers, setClubPlayers] = useState([])
   const [categories, setCategories] = useState([])
@@ -13,9 +13,7 @@ export default function Fines() {
   const [loading, setLoading] = useState(true)
   const [expandedPlayer, setExpandedPlayer] = useState(null)
 
-  const [auth, setAuth] = useState(null)
   const [showUnlock, setShowUnlock] = useState(false)
-  const [pin, setPin] = useState('')
 
   const [showAddFine, setShowAddFine] = useState(false)
   const [addForm, setAddForm] = useState({ player_id: '', category_id: '', custom_label: '', amount: '', note: '' })
@@ -68,32 +66,18 @@ export default function Fines() {
   const currentClub = clubs.find(c => c.id === selectedClub)
 
   // ── Auth ──
-  const handleUnlock = () => {
-    const result = getAuthLevel(pin, clubs)
-    if (result.level === 'master' || result.level === 'fine_master') {
-      setAuth(result)
-      setShowUnlock(false)
-      setPin('')
-      showToast(result.level === 'master' ? 'Låst op som Master' : `Låst op — ${result.club.name}`)
-    } else {
-      showToast('Forkert PIN')
-    }
-  }
-
-  const lock = () => { setAuth(null); setPin('') }
-
   const canManageClub = (clubId) => {
     if (!auth) return false
     if (auth.level === 'master') return true
-    return auth.level === 'fine_master' && auth.club?.id === clubId
+    return auth.fineOf.includes(clubId)
   }
-  const canManageAny = auth && (auth.level === 'master' || auth.level === 'fine_master')
+  const canManageAny = auth && (auth.level === 'master' || auth.fineOf.length > 0)
   const isMaster = auth?.level === 'master'
 
   // Spillere den nuværende bruger må registrere bøder for
   const manageablePlayerIds = isMaster
     ? players.map(p => p.id)
-    : players.filter(p => clubIdForPlayer(p.id) === auth?.club?.id).map(p => p.id)
+    : players.filter(p => auth?.fineOf.includes(clubIdForPlayer(p.id))).map(p => p.id)
 
   // ── Registrér bøde ──
   const openAddFine = (playerId) => {
@@ -163,27 +147,25 @@ export default function Fines() {
     <>
       <div className="page-header">
         <span className="page-title">Bødekasse{currentClub ? ` — ${currentClub.name}` : ''}</span>
-        {!auth ? (
+        {!canManageAny ? (
           <button onClick={() => setShowUnlock(v => !v)}
             style={{ fontSize: 12, padding: '5px 12px', borderRadius: 8, border: '0.5px solid var(--color-border-secondary)', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
-            Lås op
+            Log ind
           </button>
         ) : (
-          <button onClick={lock}
+          <button onClick={logout}
             style={{ fontSize: 12, padding: '5px 12px', borderRadius: 8, border: '0.5px solid var(--color-border-secondary)', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
-            Lås ({isMaster ? 'Master' : auth.club?.name})
+            Log ud ({isMaster ? 'Admin' : clubs.find(c => c.id === auth.fineOf[0])?.name})
           </button>
         )}
       </div>
 
-      {showUnlock && !auth && (
-        <div style={{ background: 'var(--color-background-primary)', border: '0.5px solid var(--color-border-tertiary)', borderRadius: 12, padding: 16, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <div className="field" style={{ flex: 1, marginBottom: 0 }}>
-            <label htmlFor="fines-pin">Bødemester/Master-PIN</label>
-            <input id="fines-pin" type="password" inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleUnlock()} placeholder="••••" maxLength={8} />
-          </div>
-          <button className="btn-primary" style={{ width: 'auto', padding: '10px 16px' }} onClick={handleUnlock}>Lås op</button>
+      {canManageAny && <ChangePassword showToast={showToast} />}
+
+      {showUnlock && !canManageAny && (
+        <div style={{ background: 'var(--color-background-primary)', border: '0.5px solid var(--color-border-tertiary)', borderRadius: 12, padding: 16, marginBottom: 14 }}>
+          <p className="muted small" style={{ marginBottom: 12 }}>Kun for bødemestre og admin.</p>
+          <LoginForm />
         </div>
       )}
 

@@ -321,13 +321,29 @@ async function buildData(players) {
   return { rows, teamRows: lunar?.teamRows || [] }
 }
 
+// Scriptet logger ind med sin egen bruger, så kun det kan rette ranglister og holdprogram
+let token
+async function accessToken(url, key) {
+  const email = process.env.PADEL_SYNC_EMAIL
+  const password = process.env.PADEL_SYNC_PASSWORD
+  if (!email || !password) return key // før databasen er låst
+  const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  if (!res.ok) throw new Error(`Login til Supabase fejlede (${res.status})`)
+  return (await res.json()).access_token
+}
+
 async function supabaseRequest(path, options = {}) {
   const url = process.env.REACT_APP_SUPABASE_URL
   const key = process.env.REACT_APP_SUPABASE_ANON_KEY
   if (!url || !key) throw new Error('Mangler REACT_APP_SUPABASE_URL / REACT_APP_SUPABASE_ANON_KEY')
+  token ??= await accessToken(url, key)
   const res = await fetch(`${url}/rest/v1/${path}`, {
     ...options,
-    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...options.headers },
+    headers: { apikey: key, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers },
   })
   if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`)
   return res

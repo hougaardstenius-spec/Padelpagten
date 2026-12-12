@@ -1,41 +1,18 @@
-// PIN-baseret adgangsstyring
-// Master PIN giver fuld adgang
-// Hold-PIN giver adgang til specifikt hold
+// Adgang styres af rigtigt login (Supabase) og tabellen padel_roles.
+// Databasen håndhæver selv reglerne — det her bestemmer kun, hvad appen viser.
+import { supabase } from './supabase'
 
-const MASTER_PIN = '9999' // Skift dette til dit eget master PIN
-
-export function checkMasterPin(pin) {
-  return pin === MASTER_PIN
+export async function fetchRoles(userId) {
+  const { data } = await supabase.from('padel_roles').select('role, club_id').eq('user_id', userId)
+  return data || []
 }
 
-export function checkClubPin(pin, clubs) {
-  return clubs.find(c => c.captain_pin === pin) || null
-}
-
-export function checkFineMasterPin(pin, clubs) {
-  return clubs.find(c => c.fine_master_pin && c.fine_master_pin === pin) || null
-}
-
-export function getAuthLevel(pin, clubs) {
-  if (checkMasterPin(pin)) return { level: 'master', club: null }
-  const captainClub = checkClubPin(pin, clubs)
-  if (captainClub) return { level: 'captain', club: captainClub }
-  const fineClub = checkFineMasterPin(pin, clubs)
-  if (fineClub) return { level: 'fine_master', club: fineClub }
-  return { level: 'none', club: null }
-}
-
-// Gem auth i sessionStorage så man ikke skal logge ind igen ved sideskift
-export function saveAuth(auth) {
-  sessionStorage.setItem('padel_auth', JSON.stringify(auth))
-}
-
-export function loadAuth() {
-  try {
-    return JSON.parse(sessionStorage.getItem('padel_auth')) || null
-  } catch { return null }
-}
-
-export function clearAuth() {
-  sessionStorage.removeItem('padel_auth')
+// Samler brugerens roller. Niveauet er det højeste: admin, kaptajn, bødemester
+export function buildAuth(roles, clubs) {
+  const master = roles.some(r => r.role === 'master')
+  const captainOf = roles.filter(r => r.role === 'captain').map(r => r.club_id)
+  const fineOf = roles.filter(r => r.role === 'fine_master').map(r => r.club_id)
+  const club = clubs.find(c => c.id === (captainOf[0] || fineOf[0])) || null
+  const level = master ? 'master' : !club ? null : captainOf.length ? 'captain' : 'fine_master'
+  return level ? { level, club: master ? null : club, captainOf, fineOf } : null
 }
