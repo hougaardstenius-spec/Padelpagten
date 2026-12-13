@@ -1,8 +1,9 @@
 // Sociale arrangementer: tilmelding til kommende, vindere, fremmøde og sæsonens mest sociale
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useContext } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
+import { AppContext } from '../App'
 import { useToast } from '../hooks/useToast'
 import { APP_URL, isAttending, isUpcomingEvent, longDate, seasonOf, socialStats, todayISO } from '../lib/helpers'
 import { MeSelect, useMe } from '../components/ClipList'
@@ -16,6 +17,9 @@ export default function Social() {
   const [params] = useSearchParams()
   const focusId = params.get('arr')
   const { showToast, ToastEl } = useToast()
+  const { auth } = useContext(AppContext)
+  // Kun kaptajner og admin kan slette. Databasen afviser alle andre
+  const canDelete = auth?.level === 'master' || auth?.level === 'captain'
 
   // Kommer man fra et delt link, rulles der hen til arrangementet
   const ready = Boolean(data)
@@ -44,6 +48,15 @@ export default function Social() {
       .upsert({ event_id: event.id, player_id: me, status }, { onConflict: 'event_id,player_id' })
     if (saveError) { showToast('Kunne ikke gemme — prøv igen'); return }
     showToast(status === 'confirmed' ? 'Du er meldt til' : 'Du er meldt fra')
+    reload()
+  }
+
+  const remove = async event => {
+    if (!window.confirm(`Slet "${event.title}" og dens tilmeldinger? Det kan ikke fortrydes.`)) return
+    // .select() viser, om der faktisk blev slettet noget: en afvist sletning giver ingen fejl
+    const { data: gone, error: saveError } = await supabase.from('padel_social_events').delete().eq('id', event.id).select()
+    if (saveError || !gone?.length) { showToast('Kunne ikke slette — log ind igen og prøv'); return }
+    showToast('Arrangementet er slettet')
     reload()
   }
 
@@ -103,7 +116,10 @@ export default function Social() {
                     <div><b>Tilmeldt ({yes.length}):</b> {yes.join(', ') || 'ingen endnu'}</div>
                     {no.length > 0 && <div><b>Kan ikke ({no.length}):</b> {no.join(', ')}</div>}
                   </div>
-                  <button type="button" className="btn-line" onClick={() => share(event)}>📣 Del til Facebook</button>
+                  <div className="match-actions">
+                    <button type="button" className="btn-line" onClick={() => share(event)}>📣 Del til Facebook</button>
+                    {canDelete && <button type="button" className="btn-line" onClick={() => remove(event)}>🗑 Slet</button>}
+                  </div>
                 </div>
               )
             })}
@@ -146,6 +162,7 @@ export default function Social() {
                   {podium.map(a => (
                     <div key={a.id} className={a.placing === 1 ? 'winner' : 'runner-up'}>{a.placing}. {name(a.player_id)}</div>
                   ))}
+                  {canDelete && <button type="button" className="btn-line" style={{ marginTop: 10 }} onClick={() => remove(event)}>🗑 Slet</button>}
                 </div>
               )
             })}

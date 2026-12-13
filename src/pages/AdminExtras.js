@@ -91,9 +91,12 @@ export function SocialAdmin({ players, showToast }) {
                 <strong>{event.title}</strong>
                 <div className="muted small">{longDate(event.event_date)} · {count} {upcoming ? 'tilmeldt' : 'med'}</div>
               </div>
-              <button type="button" className="btn-line" aria-expanded={open} onClick={() => setOpenId(open ? null : event.id)}>
-                {open ? 'Luk' : upcoming ? 'Tilmeldte' : 'Fremmøde'}
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                <button type="button" className="btn-line" aria-expanded={open} onClick={() => setOpenId(open ? null : event.id)}>
+                  {open ? 'Luk' : upcoming ? 'Tilmeldte' : 'Fremmøde'}
+                </button>
+                <button type="button" className="btn-line" aria-label={`Slet ${event.title}`} onClick={() => remove(event)}>🗑 Slet</button>
+              </div>
             </div>
             {open && (
               <div style={{ marginTop: 10 }}>
@@ -124,7 +127,6 @@ export function SocialAdmin({ players, showToast }) {
                     </div>
                   )
                 })}
-                <button type="button" className="btn-line" style={{ marginTop: 10 }} onClick={() => remove(event)}>Slet arrangement</button>
               </div>
             )}
           </div>
