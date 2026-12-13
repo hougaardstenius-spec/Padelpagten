@@ -338,24 +338,20 @@ button { font-family: inherit; }
 .who-list div { margin-bottom: 6px; color: var(--muted); }
 .who-list b { color: var(--gold-pale); }
 
-/* ── Socialt og udtagelse ── */
+/* ── Socialt og holdvalg ── */
 .event-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .event { padding: 18px 20px; }
 .event h3 { font-size: 25px; }
 .winner { font-weight: 700; margin-bottom: 8px; border-radius: 999px; background: rgba(212,175,55,.18); color: var(--gold-pale); padding: 8px 14px; }
 .runner-up { font-size: 14px; padding: 2px 14px; }
-.availability { display: flex; flex-direction: column; padding: 4px 16px; }
-.availability .row { flex-wrap: nowrap; padding: 10px 0; }
-.availability .who { flex: 1; min-width: 0; }
-.answer {
-  width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line-strong);
-  background: transparent; color: var(--muted); font-weight: 700; font-size: 15px; cursor: pointer; flex-shrink: 0;
-}
-.answer.on-confirmed { background: var(--gold-gradient); border-color: transparent; color: var(--black); }
-.answer.on-pending { border-color: #fff; color: #fff; }
-.answer.on-declined { background: #5a1f1c; border-color: #ff7b7a; color: #fff; }
-.pair { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 16px 20px; margin-bottom: 12px; }
-.pair-badge { font-size: 26px; border-radius: 999px; background: var(--gold-gradient); color: var(--black); padding: 4px 16px; }
+.who-list .chosen { color: var(--gold-light); }
+.picker { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.pick-row { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.pick-row input { width: 22px; height: 22px; accent-color: var(--gold); flex-shrink: 0; }
+.pick-row span:nth-of-type(1) { flex: 1; min-width: 0; }
+.picker select { min-height: 40px; padding: 0 12px; font-size: 16px; width: 100%; }
+.pair-list { font-size: 13px; line-height: 1.7; }
+.pair-list b { color: var(--gold-pale); display: block; }
 
 .menu { display: flex; flex-direction: column; gap: 12px; }
 .menu a { display: block; padding: 20px; text-decoration: none; color: var(--muted); font-size: 14px; }

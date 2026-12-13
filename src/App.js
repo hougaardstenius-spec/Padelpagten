@@ -10,7 +10,6 @@ import Ranking from './pages/Ranking'
 import Tournaments from './pages/Tournaments'
 import Clips from './pages/Clips'
 import Social from './pages/Social'
-import Lineup from './pages/Lineup'
 import More from './pages/More'
 import Matches from './pages/Matches'
 import Vote from './pages/Vote'
@@ -30,7 +29,6 @@ const NAV = [
   { to: '/turneringer', label: 'Turneringer' },
   { to: '/klip', label: 'Klip' },
   { to: '/socialt', label: 'Socialt' },
-  { to: '/udtagelse', label: 'Udtagelse' },
   { to: '/boder', label: 'Bødekassen' },
   { to: '/mere', label: 'Mere', also: ['/afstemning', '/statistik', '/admin'] },
 ]
@@ -144,7 +142,8 @@ export default function App() {
               <Route path="/turneringer" element={<Tournaments />} />
               <Route path="/klip" element={<Clips />} />
               <Route path="/socialt" element={<Social />} />
-              <Route path="/udtagelse" element={<Lineup />} />
+              {/* Holdudtagelsen foregår nu på kampene. Gamle links sendes derhen */}
+              <Route path="/udtagelse" element={<Navigate to="/kampe" replace />} />
               <Route path="/mere" element={<More />} />
               <Route path="/kampe" element={narrow(<Matches />)} />
               <Route path="/afstemning" element={narrow(<Vote />)} />

@@ -30,10 +30,11 @@ function Result({ match }) {
 
 export default function Teams() {
   const { data, error, reload } = useData()
-  const { clubs, setSelectedClub } = useContext(AppContext)
+  const { clubs } = useContext(AppContext)
   const [params, setParams] = useSearchParams()
   const [me, setMe] = useState(() => localStorage.getItem('padel_me') || '')
   const [answers, setAnswers] = useState({}) // { kamp-id: { spiller-id: status } }
+  const [chosen, setChosen] = useState({}) // { kamp-id: [spiller-id valgt til at spille] }
   const { showToast, ToastEl } = useToast()
 
   useEffect(() => {
@@ -44,6 +45,8 @@ export default function Teams() {
       if (!active) return
       setAnswers(Object.fromEntries(open.map((m, i) =>
         [m.id, Object.fromEntries((results[i].data || []).map(r => [r.player_id, r.status]))])))
+      setChosen(Object.fromEntries(open.map((m, i) =>
+        [m.id, (results[i].data || []).filter(r => r.selected).map(r => r.player_id)])))
     })
     return () => { active = false }
   }, [data])
@@ -171,12 +174,13 @@ export default function Teams() {
                     onClick={() => answer(item, 'declined')}>✕ Jeg kan ikke</button>
                 </div>
                 <div className="who-list">
+                  {yes.some(p => chosen[item.matchId]?.includes(p.id)) && (
+                    <div><b>Spiller:</b> {names(yes.filter(p => chosen[item.matchId].includes(p.id)))}</div>
+                  )}
                   <div><b>Kan spille ({yes.length}):</b> {names(yes)}</div>
                   <div><b>Kan ikke ({no.length}):</b> {names(no)}</div>
                   <div><b>Mangler at svare ({waiting.length}):</b> {names(waiting)}</div>
-                  {item.matchId && item.official && (
-                    <Link to={`/udtagelse?kamp=${item.matchId}`} onClick={() => setSelectedClub(club.id)}>Sæt holdet →</Link>
-                  )}
+                  {item.matchId && item.official && <Link to={`/kampe?kamp=${item.matchId}`}>Vælg eller se holdet →</Link>}
                 </div>
               </div>
             )

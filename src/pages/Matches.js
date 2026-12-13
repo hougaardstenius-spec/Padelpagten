@@ -4,7 +4,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import { createFromFixture, linkLeagueTeams, openFixtures } from '../lib/league'
-import { downloadICS, todayISO, weekStart, setScores, APP_URL } from '../lib/helpers'
+import {
+  downloadICS, todayISO, weekStart, setScores, suggestPairs, ratingProfile, sideCode, SIDE_NAMES, APP_URL,
+} from '../lib/helpers'
 import { LoginForm } from '../components/Login'
 import { useToast } from '../hooks/useToast'
 import { AppContext } from '../App'
@@ -13,7 +15,7 @@ import { Pills, Loading, DateBox } from '../components/ui'
 
 const EMPTY_FORM = {
   title: '', match_date: '', location: '', match_type: 'training', opponent: '', club_id: '',
-  set1_us: '', set1_them: '', set2_us: '', set2_them: '', set3_us: '', set3_them: '',
+  set1_us: '', set1_them: '', set2_us: '', set2_them: '', set3_us: '', set3_them: '', created_by: '',
 }
 const NO_FILTERS = { type: 'alle', team: '', player: '' }
 const TYPES = [
@@ -79,6 +81,7 @@ export default function Matches() {
   const [lineups, setLineups] = useState(null) // { kamp-id: [{ player_id, status }] }
   const [me, setMe] = useMe(data)
   const [chosenTab, setChosenTab] = useState(null)
+  const [pickingKey, setPickingKey] = useState(null) // kampen, hvor der vælges hold lige nu
   const [filters, setFilters] = useState(NO_FILTERS)
   const [showModal, setShowModal] = useState(false)
   const [modalMode, setModalMode] = useState('add')
@@ -137,6 +140,8 @@ export default function Matches() {
       official: m.match_type === 'official',
       yes: idsWith('confirmed'),
       no: idsWith('declined'),
+      // Valgt til at spille blandt de tilmeldte
+      chosen: answers.filter(l => l.selected && l.status === 'confirmed').map(l => l.player_id),
       // Med i kampen: dem på resultatet, ellers dem der er meldt til
       players: results.length ? results.map(r => r.player_id) : idsWith('confirmed'),
     }
@@ -174,10 +179,14 @@ export default function Matches() {
     const clubId = official && auth?.level === 'captain' ? auth.club.id : form.club_id
     if (official && !canRecord) { showToast('Kun kaptajner og admin kan oprette holdkampe'); return }
     if (official && !clubId) { showToast('Vælg et hold'); return }
+    // Den, der opretter en ranglistekamp, vælger senere hvem der spiller
+    const creator = official ? null : form.created_by || me || null
+    if (!official && !creator && !canRecord) { showToast('Vælg, hvem der opretter kampen'); return }
     const { data: newMatch, error: saveError } = await supabase.from('matches').insert({
       title: form.title, match_date: form.match_date, location: form.location,
       match_type: form.match_type, opponent: form.opponent, voting_open: false,
       club_id: clubId || null,
+      ...(creator && { created_by: creator }),
     }).select().single()
     if (saveError) { showToast('Fejl — prøv igen'); return }
     // Holdkampe: holdets spillere står som "mangler svar". Ranglistekampe: man melder sig selv til
@@ -188,7 +197,23 @@ export default function Matches() {
       )
     }
     showToast('Kamp tilføjet!')
+    if (creator) setMe(creator)
     setShowModal(false); setForm(EMPTY_FORM); setChosenTab(null); setFilters(NO_FILTERS); refresh()
+  }
+
+  const setChosen = async (item, playerId, selected) => {
+    const { error: saveError } = await supabase.from('match_lineup')
+      .update({ selected }).eq('match_id', item.match.id).eq('player_id', playerId)
+    if (saveError) { showToast('Kunne ikke gemme — prøv igen'); return }
+    loadLineups()
+  }
+
+  // Kaptajnen kan tage en med, der ikke selv har meldt til
+  const addPlayer = async (item, playerId) => {
+    const { error: saveError } = await supabase.from('match_lineup')
+      .upsert({ match_id: item.match.id, player_id: playerId, status: 'confirmed' }, { onConflict: 'match_id,player_id' })
+    if (saveError) { showToast('Kunne ikke gemme — prøv igen'); return }
+    loadLineups()
   }
 
   function openResult(item) {
@@ -261,6 +286,11 @@ export default function Matches() {
       '',
       `✅ ${item.official ? 'Kan spille' : 'Tilmeldt'} (${yes.length}): ${yes.join(', ') || 'ingen endnu'}`,
     ]
+    if (item.chosen.length) {
+      const reserves = names(item.yes.filter(id => !item.chosen.includes(id)))
+      lines.push(`🏅 Spiller (${item.chosen.length}): ${names(item.chosen).join(', ')}`)
+      if (reserves.length) lines.push(`🔁 Reserver: ${reserves.join(', ')}`)
+    }
     if (no.length) lines.push(`❌ Kan ikke: ${no.join(', ')}`)
     if (missing.length) lines.push(`❓ Mangler svar: ${missing.join(', ')}`)
     lines.push('', 'Meld til eller fra her:',
@@ -270,6 +300,45 @@ export default function Matches() {
     navigator.clipboard.writeText(text).catch(() => {})
     if (navigator.share) navigator.share({ text }).catch(() => {})
     showToast('Opslaget er kopieret — sæt det ind i gruppen')
+  }
+
+  // Vælg hvem der spiller, med forslag til makkerpar blandt de valgte
+  const picker = item => {
+    const ready = data.players.filter(p => item.yes.includes(p.id))
+    const chosen = ready.filter(p => item.chosen.includes(p.id))
+    const others = data.players.filter(p => !item.yes.includes(p.id))
+    const ratingById = Object.fromEntries(chosen.map(p => [p.id, ratingProfile(data.statsByPlayer[p.id]).overall]))
+    const pairs = chosen.length >= 2 && chosen.length <= 16 ? suggestPairs(chosen, data.partnerStats, ratingById) : []
+    return (
+      <div className="picker">
+        <div className="muted small">{chosen.length} valgt af {ready.length} tilmeldte</div>
+        {ready.length === 0 && <p className="muted small">Ingen har meldt til endnu.</p>}
+        {ready.map(p => (
+          <label key={p.id} className="pick-row">
+            <input type="checkbox" checked={item.chosen.includes(p.id)} onChange={e => setChosen(item, p.id, e.target.checked)} />
+            <span>{p.name}</span>
+            <span className="muted small">{SIDE_NAMES[sideCode(p.position)]}</span>
+          </label>
+        ))}
+        {canRecord && (
+          <select aria-label="Tilføj en spiller, der ikke har meldt til" value="" onChange={e => e.target.value && addPlayer(item, e.target.value)}>
+            <option value="">+ Tilføj en, der ikke har meldt til</option>
+            {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+        {pairs.length > 0 && (
+          <div className="pair-list">
+            <b>Forslag til makkerpar</b>
+            {pairs.map((pair, i) => (
+              <div key={pair.players.map(p => p.id).join()}>
+                {i + 1}. {pair.players.map(p => p.name).join(' + ')}
+                <span className="muted small"> · {pair.played ? `vundet ${pair.won} af ${pair.played} sammen` : 'ikke spillet sammen før'}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )
   }
 
   // En almindelig funktion frem for en komponent, så kortene ikke bygges forfra ved hvert tryk
@@ -285,7 +354,11 @@ export default function Matches() {
       item.official && clubName(m.club_id),
       m.opponent && `mod ${m.opponent}`,
       m.location,
+      !item.official && data.playerById[m.created_by] && `oprettet af ${data.playerById[m.created_by].name}`,
     ].filter(Boolean).join(' · ')
+    // Kaptajner og admin kan altid vælge; på ranglistekampe også den, der oprettede kampen
+    const canPick = item.open && m.id && (canRecord || (!item.official && me && m.created_by === me))
+    const picking = pickingKey === item.key
 
     return (
       <div key={item.key} id={`kamp-${item.key}`} className={`card match-card${item.key === focusId ? ' focused' : ''}`}>
@@ -324,7 +397,15 @@ export default function Matches() {
               onClick={() => answer(item, 'declined')}>✕ Jeg kan ikke</button>
           </div>
           <div className="who-list">
-            <div><b>{item.official ? 'Kan spille' : 'Tilmeldt'} ({item.yes.length}):</b> {names(item.yes).join(', ') || 'ingen endnu'}</div>
+            {item.chosen.length > 0 && <>
+              <div className="chosen"><b>Spiller ({item.chosen.length}):</b> {names(item.chosen).join(', ')}</div>
+              {item.yes.length > item.chosen.length && (
+                <div><b>Reserver:</b> {names(item.yes.filter(id => !item.chosen.includes(id))).join(', ')}</div>
+              )}
+            </>}
+            {item.chosen.length === 0 && (
+              <div><b>{item.official ? 'Kan spille' : 'Tilmeldt'} ({item.yes.length}):</b> {names(item.yes).join(', ') || 'ingen endnu'}</div>
+            )}
             {item.no.length > 0 && <div><b>Kan ikke ({item.no.length}):</b> {names(item.no).join(', ')}</div>}
             {waiting.length > 0 && <div><b>Mangler at svare ({waiting.length}):</b> {waiting.join(', ')}</div>}
           </div>
@@ -332,12 +413,25 @@ export default function Matches() {
 
         {!item.open && !hasResult && (
           <div className="match-result muted">
-            Intet resultat registreret{item.yes.length > 0 && ` · tilmeldt: ${names(item.yes).join(', ')}`}
+            Intet resultat registreret
+            {item.chosen.length > 0 ? ` · valgt: ${names(item.chosen).join(', ')}`
+              : item.yes.length > 0 ? ` · tilmeldt: ${names(item.yes).join(', ')}` : ''}
           </div>
         )}
 
+        {canPick && picking && picker(item)}
+        {item.open && item.official && !canRecord && item.yes.length > 0 && (
+          <p className="muted small" style={{ marginTop: 8 }}>
+            Kaptajnen vælger, hvem der spiller. <Link to="/admin">Log ind som kaptajn</Link>
+          </p>
+        )}
+
         <div className="match-actions">
-          {item.open && item.official && m.id && <Link to={`/udtagelse?kamp=${m.id}`} className="btn-line">Holdudtagelse</Link>}
+          {canPick && (
+            <button type="button" className="btn-line" aria-expanded={picking} onClick={() => setPickingKey(picking ? null : item.key)}>
+              {picking ? 'Færdig' : 'Vælg hvem der spiller'}
+            </button>
+          )}
           {canRecord && m.id && (
             <button type="button" className="btn-line" onClick={() => openResult(item)}>{hasResult ? '✓ Ret resultat' : '+ Resultat'}</button>
           )}
@@ -356,7 +450,7 @@ export default function Matches() {
       <div className="page-header">
         <h1 className="title h">Kampe</h1>
         <button type="button" className="btn-primary" style={{ width: 'auto', padding: '9px 16px', fontSize: 13 }}
-          onClick={() => { setModalMode('add'); setForm(EMPTY_FORM); setShowModal(true) }}>
+          onClick={() => { setModalMode('add'); setForm({ ...EMPTY_FORM, created_by: me }); setShowModal(true) }}>
           + Tilføj kamp
         </button>
       </div>
@@ -417,6 +511,14 @@ export default function Matches() {
                 <div className="field"><label htmlFor="match-title">Titel</label><input id="match-title" value={form.title} onChange={e => setF('title', e.target.value)} placeholder="fx Tirsdagspadel" /></div>
                 <div className="field"><label htmlFor="match-date">Dato</label><input id="match-date" type="date" value={form.match_date} onChange={e => setF('match_date', e.target.value)} /></div>
                 <div className="field"><label htmlFor="match-location">Sted og tidspunkt</label><input id="match-location" value={form.location} onChange={e => setF('location', e.target.value)} placeholder="fx Padel Yard kl. 18.00" /></div>
+                {form.match_type === 'training' && (
+                  <div className="field"><label htmlFor="match-creator">Hvem opretter kampen? (vælger senere, hvem der spiller)</label>
+                    <select id="match-creator" value={form.created_by} onChange={e => setF('created_by', e.target.value)}>
+                      <option value="">Vælg dit navn</option>
+                      {data.players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </div>
+                )}
                 {form.match_type === 'official' && <>
                   <div className="field"><label htmlFor="match-club">Hold</label>
                     {auth?.level === 'captain'
