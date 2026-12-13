@@ -96,7 +96,7 @@ begin
       ('Christina Hamann',            'Christina Damm Hamann',  'CH', 'HØ', 'R000211702', 'Padelpagten II'),
       ('Janus Knudsen',               null,                     'JK', 'VN', 'R000228529', 'Padelpagten II'),
       ('Rasmus Hammer',               null,                     'RH', 'HY', 'R000217042', 'Padelpagten II'),
-      ('Nicolaj Tjæder',              'Nikolaj Tjæder',         'NT', 'VN', 'R000132800', 'Padelpagten I'),
+      ('Nikolaj Tjæder',              'Nicolaj Tjæder',         'NT', 'VN', 'R000132800', 'Padelpagten I'),
       ('Michael Holm',                'Michael Lindhardt Holm', 'MH', 'VN', 'R000184651', 'Padelpagten I'),
       ('Julius Risbyman',             null,                     'JR', 'HØ', 'R000195107', 'Padelpagten I'),
       ('Anders Baron',                null,                     'AB', 'VN', 'R000171986', 'Padelpagten I'),

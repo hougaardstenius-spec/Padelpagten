@@ -30,7 +30,7 @@ const CARD_IDS = [
 ]
 
 // Spillere uden registreret Rankedin-ID findes på navnet
-const CARD_NAMES = [[/kynde/i, 'simon-kynde']]
+const CARD_NAMES = [[/kynde/i, 'simon-kynde'], [/sine nørby/i, 'sine-noerby']]
 
 export function withCard(player) {
   const file = CARD_IDS.includes(player.rankedin_id)
