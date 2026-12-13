@@ -54,7 +54,7 @@ export const formatDate = (dateStr) => {
 }
 
 // ── Fælles ──
-export const APP_URL = 'https://hougaardstenius-spec.github.io/Rulo-T3-Team-App/'
+export const APP_URL = 'https://hougaardstenius-spec.github.io/Padelpagten/'
 
 export const todayISO = () => {
   const d = new Date()
