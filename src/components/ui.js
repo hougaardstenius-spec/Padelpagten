@@ -21,7 +21,7 @@ export function TeamPills() {
   const { clubs, selectedClub, setSelectedClub } = useContext(AppContext)
   return (
     <Pills label="Vælg hold" value={selectedClub} onChange={setSelectedClub}
-      options={[{ value: null, label: 'Alle hold' }, ...clubs.map(c => ({ value: c.id, label: c.name.replace(/^Padelpagten /, 'Hold ') }))]} />
+      options={[{ value: null, label: 'Alle hold' }, ...clubs.map(c => ({ value: c.id, label: c.name }))]} />
   )
 }
 
